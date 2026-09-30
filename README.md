@@ -8,9 +8,9 @@
   Save a tmux workspace. Bring it back safely.
 </p>
 
-> Inspired by Jane Street's
-> [“strace-ui, Bonsai_term, and the TUI renaissance”](https://blog.janestreet.com/strace-ui-bonsai-term-and-the-tui-renaissance/):
-> a look at why terminal interfaces are having a well-deserved comeback.
+> Inspired by [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect)
+> and Jane Street's
+> [“strace-ui, Bonsai_term, and the TUI renaissance”](https://blog.janestreet.com/strace-ui-bonsai-term-and-the-tui-renaissance/).
 
 `tmux-recovery` is a native OCaml CLI and TUI for inspecting, snapshotting, and
 restoring tmux workspaces on macOS and Linux.
