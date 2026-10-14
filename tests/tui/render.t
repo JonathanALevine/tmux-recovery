@@ -21,7 +21,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- MOVED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -46,7 +46,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- WINDOW SELECTED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -71,7 +71,7 @@
   │                                            ┃older output 12                                        │
   │                                            ┃$ printf 'latest pane output\n'                        │
   │                                            ┃latest btop output                                     │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- PANE SELECTED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -96,7 +96,7 @@
   │                                            ┃older output 12                                        │
   │                                            ┃$ printf 'latest pane output\n'                        │
   │                                            ┃latest btop output                                     │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- NARROW PANE ---
   ┌────────────────────────────────────────────────────────────┐
@@ -163,7 +163,7 @@
   │                                            ┃older output 12                                        │
   │                                            ┃$ printf 'latest pane output\n'                        │
   │                                            ┃latest btop output                                     │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- STATUS ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -188,7 +188,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- STATUS COLLAPSED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -213,7 +213,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- STATUS WITH APPLICATION WARNING ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -238,7 +238,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- RECOVERY SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -263,7 +263,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AFFECTED PANES SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -288,7 +288,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- SNAPSHOTS SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -313,7 +313,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AUTOMATION SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -338,7 +338,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AUTONOMOUS CLEANUP SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -354,7 +354,6 @@
   │    Automation                              ┃                                                       │
   │    Autonomous cleanup                      ┃Eligibility funnel: empty.                             │
   │    Recovery safety                         ┃No autonomous actions recorded yet.                    │
-  │                                            ┃p pauses or resumes the pipeline.                      │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
@@ -363,7 +362,8 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │                                            ┃                                                       │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- RECOVERY SAFETY SECTION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -388,7 +388,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AFFECTED PANES DROPDOWN CLOSED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -413,7 +413,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AFFECTED PANES DROPDOWN OPEN ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -438,7 +438,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AFFECTED PANE SELECTED ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -463,7 +463,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- NARROW AFFECTED PANE ---
   ┌────────────────────────────────────────┐
@@ -505,7 +505,7 @@
   │                                            ┃                                                       │
   │                                            ┃development:0.3 · %4                                   │
   │                                            ┃Application: codex                                     │
-  │ Tab navigation · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab navigation · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- AFFECTED PANES SCROLLED TO END ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -530,7 +530,7 @@
   │                                            ┃Application: codex                                     │
   │                                            ┃Cause: Cannot resume application in pane %30.          │
   │                                            ┃Recovery: shell only; the application will not resume. │
-  │ Tab navigation · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab navigation · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- NARROW AFFECTED PANES ---
   ┌────────────────────────────────────────┐
@@ -572,7 +572,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- EMPTY SNAPSHOTS ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -597,7 +597,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- EMPTY AUTOMATION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -622,7 +622,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- UNAVAILABLE STATUS ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -647,7 +647,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- UNAVAILABLE SNAPSHOTS ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -672,7 +672,7 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- UNAVAILABLE AUTOMATION ---
   ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -697,5 +697,5 @@
   │                                            ┃                                                       │
   │                                            ┃                                                       │
   │                                            ┃                                                       │
-  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause                   │
+  │ Tab detail     · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘

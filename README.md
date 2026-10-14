@@ -90,7 +90,6 @@ Use the CLI to save and restore workspaces or manage background services.
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Move through the tree, or scroll the focused detail viewer |
 | <kbd>Enter</kbd> | Expand/collapse a navigation branch; no action on leaves or in Detail |
 | <kbd>r</kbd> | Refresh workspace, snapshot, service, and pane-preview data |
-| <kbd>p</kbd> | Pause/resume autonomous cleanup |
 | <kbd>q</kbd> | Quit |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | Quit |
 

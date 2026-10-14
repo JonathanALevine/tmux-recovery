@@ -736,7 +736,7 @@ let status_section_lines model = function
         | Autonomy.Mode.Off -> "off (no autonomous cleanup)"
         | Autonomy.Mode.Live -> "live (closes idle, unrecoverable windows)"
       in
-      let paused_label = if info.paused then " · PAUSED (p to resume)" else "" in
+      let paused_label = if info.paused then " · PAUSED" else "" in
       let snapshot_label = if policy.snapshot_before_fire then "yes" else "no" in
       let now = Time_ns.now () in
       let pending_lines =
@@ -792,7 +792,6 @@ let status_section_lines model = function
       @ [ plain "" ]
       @ funnel_lines
       @ audit_lines
-      @ [ plain ~color:muted "p pauses or resumes the pipeline." ]
     in
     autonomy_lines
   | Recovery_safety ->
@@ -1164,7 +1163,7 @@ let render model ({ Dimensions.width; height } as dimensions) =
     View.text
       ~attrs:[ Attr.fg muted; Attr.bg terminal_background ]
       (sprintf
-         " Tab %-10s · ↑/↓ move · Enter expand/collapse · r refresh · q quit · p pause "
+         " Tab %-10s · ↑/↓ move · Enter expand/collapse · r refresh · q quit "
          (match model.focus with
           | Navigation -> "detail"
           | Detail -> "navigation"))
@@ -1320,26 +1319,6 @@ let app
     fun (event : Event.t) ->
       let viewport = detail_viewport model dimensions in
       let move delta = inject (Move (delta, viewport.maximum)) in
-      let toggle_pause () =
-        let paused = model.autonomy.paused in
-        let action =
-          if paused
-          then Autonomy_runner.resume autonomy_runner
-          else Autonomy_runner.pause autonomy_runner
-        in
-        let note =
-          if paused then "resumed; a fresh persistence period is required" else "paused"
-        in
-        Effect.of_deferred_thunk (fun () ->
-          Deferred.Or_error.bind action ~f:(fun () ->
-            Autonomy_runner.status autonomy_runner))
-        |> Effect.bind ~f:(function
-          | Ok status -> inject (Autonomy_updated (status, Some note))
-          | Error error ->
-            inject
-              (Autonomy_updated
-                 (model.autonomy, Some (Error.to_string_hum error |> String.strip))))
-      in
       match event with
       | Key_press { key = Tab; mods = [] } -> inject Toggle_focus
       | Key_press { key = Arrow `Down; mods = [] } -> move 1
@@ -1352,7 +1331,6 @@ let app
           refreshing := true;
           refresh)
       | Key_press { key = ASCII 'q' | ASCII 'Q'; mods = [] } -> exit ()
-      | Key_press { key = ASCII 'p' | ASCII 'P'; mods = [] } -> toggle_pause ()
       | Key_press { key = ASCII ('c' | 'C'); mods = [ Ctrl ] } -> exit ()
       | _ -> Effect.Ignore
   in
@@ -1402,8 +1380,8 @@ let command =
                (match initial_services with
                 | Error _ as error -> return error
                 | Ok initial_services ->
-                  (* The autonomy policy lives in the persistent store, never in CLI
-                     flags: the TUI is a viewer and controller for it. *)
+                  (* The autonomy policy lives in the persistent store; the TUI displays
+                     its state and reconciles it on refresh. *)
                   Deferred.Or_error.bind
                     (Deferred.return (Autonomy_runner.create ?socket_name ()))
                     ~f:(fun runner ->
