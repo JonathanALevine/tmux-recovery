@@ -17,15 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remain distinguishable from actual closures. Explicit live/off and paused
   settings are preserved.
 - Enter expands/collapses tree branches. Details follow selection automatically;
-  Tab switches focus to scroll the read-only detail viewer with up/down and
-  Home/End. Headings align with their content and keep the same position and color.
-  A heavy rule in the selected navigation row's blue and a muted, thin rule
+  Tab switches focus to scroll the read-only detail viewer with up/down.
+  Headings align with their content and keep the same position and color.
+  A heavy rule in the selected navigation row's blue and a muted, heavy rule
   beneath the inactive heading provide a visual focus cue without shifting content.
-  The footer indicates focus with `Tab detail · ↑/↓ navigate` or
-  `Tab navigation · ↑/↓ scroll`; headings have no arrow or extra indentation.
-  Left/right, Shift-Tab, and Page Up/Down are unbound. Narrow terminals
-  show navigation above details. Status groups recovery warnings in an Affected
-  panes section with each application's location, cause, and recovery result.
+  Only the fixed-width `Tab detail` / `Tab navigation` label changes in the footer;
+  headings have no arrow or extra indentation. Left/right, Shift-Tab, Page Up/Down,
+  and Home/End are unbound. Narrow terminals show navigation above details.
+  Status contains sections and an expandable Affected panes list with each
+  application's location, cause, and recovery result.
+- Remove the TUI's cleanup cancellation and pause/resume shortcuts and hints.
+  Cleanup policy remains persistent and can be managed through the CLI.
 - Bare `tmux-recovery` opens the TUI; remove the redundant `ui` command and the
   one-time `migrate` command family. Existing migration backup data is retained.
 - Remove `scripts/check-version.sh`. The release workflow checks the built
@@ -33,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep autonomy audit writes inside the caller's transaction lock. Remove the
+  lock-taking audit helper and verify that appending an audit entry does not
+  release the enclosing transaction's lock.
 - Match the `+built-...` version suffix in release checks instead of requiring a
   dot after the release version. Both packaged executables must match.
 - Restore into a running tmux server with zero sessions after verifying its empty
