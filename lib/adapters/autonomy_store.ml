@@ -117,6 +117,11 @@ let atomic_write path contents =
 
 (* --------------------------------------------------------- advisory lock *)
 
+(** [with_lock t ~f] is the synchronous transaction boundary: it runs [f]
+    while holding the store's advisory lock, releasing the lock (and closing
+    the fd) even if [f] raises. This and [with_lock_async] are the only places
+    the store takes the lock; every other store function is lock-free and is
+    meant to be called either standalone or from inside a boundary. *)
 let with_lock t ~f =
   let fd =
     Core_unix.openfile (lock_path t) ~mode:[O_RDWR; O_CREAT; O_CLOEXEC] ~perm:0o600
@@ -137,7 +142,10 @@ let with_lock t ~f =
     an ordinary advisory lock file guarded by [lockf] -- no PID file, no
     stale-lock takeover -- with [Monitor.protect] tying the release to the
     deferred settling, so the lock cannot be dropped while [f] is still
-    running. The blocking acquire runs on the main thread, like [with_lock]. *)
+    running. The blocking acquire runs on the main thread, like [with_lock].
+    As with [with_lock], this is a transaction boundary: the helpers [f] calls
+    are all lock-free, so the lock is owned exactly once, by the outermost
+    transaction. *)
 let with_lock_async t ~f =
   let fd =
     Core_unix.openfile (lock_path t) ~mode:[O_RDWR; O_CREAT; O_CLOEXEC] ~perm:0o600
@@ -342,19 +350,15 @@ end
 
 (* ------------------------------------------------- audit log access *)
 
-(** Idempotently append audit entries not already in the durable log, taking
-    the store's advisory lock. Safe to call repeatedly (e.g. after a crash
-    between state save and audit append).
+(** Idempotently append audit entries not already in the durable log. Safe to
+    call repeatedly (e.g. after a crash between state save and audit append).
 
-    Callers that already hold the lock (inside [with_lock] or
-    [with_lock_async]) must use [sync_audit_unlocked] instead: POSIX locks are
-    per-process, so re-acquiring the lock from within a locked section does not
-    serialize anything, and its release would drop the outer lock early. *)
-let sync_audit t entries = with_lock t ~f:(fun () -> Audit.sync t entries)
-
-(** Like [sync_audit], but without taking the lock: the caller must already
-    hold the store's advisory lock. Use this inside a locked transaction so the
-    state save and the audit append stay in one critical section. *)
+    This helper never takes the lock: lock ownership stays at the outer
+    transaction boundary ([with_lock] / [with_lock_async]). A helper that
+    re-acquired the lock from the same process would not serialize anything
+    (POSIX locks are per-process) and its release would drop the outer lock
+    early. Callers that do not already hold the lock must take the boundary
+    first: [with_lock t ~f:(fun () -> sync_audit_unlocked t entries)]. *)
 let sync_audit_unlocked (t : t) (entries : Autonomy.audit_entry list) : unit Or_error.t =
   Audit.sync t entries
 ;;

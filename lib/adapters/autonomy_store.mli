@@ -31,19 +31,19 @@ val load_state : t -> Autonomy.state Or_error.t
 val save_state : t -> Autonomy.state -> unit Or_error.t
 
 (** Idempotently append audit entries that are not already in the durable
-    log, taking the store's advisory lock. Safe to call repeatedly. Callers
-    that already hold the lock must use [sync_audit_unlocked] instead. *)
-val sync_audit : t -> Autonomy.audit_entry list -> unit Or_error.t
-
-(** Like [sync_audit], but without taking the lock: the caller must already
-    hold the store's advisory lock (inside [with_lock] or [with_lock_async]). *)
+    log. Safe to call repeatedly. This helper never takes the lock: the
+    caller must hold the store's advisory lock via the [with_lock] /
+    [with_lock_async] boundary, so lock ownership stays at the outer
+    transaction boundary. *)
 val sync_audit_unlocked : t -> Autonomy.audit_entry list -> unit Or_error.t
 
 (** The durable audit log, newest first. Corrupt lines are skipped. *)
 val read_audit : t -> Autonomy.audit_entry list Or_error.t
 
-(** Run [f] while holding the store's advisory lock. The lock blocks until
-    available and is released (and closed) even if [f] raises. *)
+(** The synchronous transaction boundary: runs [f] while holding the store's
+    advisory lock. The lock blocks until available and is released (and
+    closed) even if [f] raises. This and [with_lock_async] are the only
+    lock-taking entry points; every other store function is lock-free. *)
 val with_lock : t -> f:(unit -> 'a Or_error.t) -> 'a Or_error.t
 
 (** Like [with_lock], but for deferred computations: the lock is held until

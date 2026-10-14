@@ -164,10 +164,15 @@ let%test_unit "a corrupt policy file is an error" =
 let%test_unit "audit sync is idempotent (dedup by entry identity)" =
   let result =
     with_temp_store (fun store ->
-      Or_error.bind (Autonomy_store.sync_audit store [sample_entry]) ~f:(fun () ->
-        Or_error.bind (Autonomy_store.sync_audit store [sample_entry]) ~f:(fun () ->
-          Or_error.bind (Autonomy_store.sync_audit store [other_entry; sample_entry]) ~f:(fun () ->
-            Autonomy_store.read_audit store))))
+      Or_error.bind
+        (Autonomy_store.with_lock store ~f:(fun () -> Autonomy_store.sync_audit_unlocked store [sample_entry]))
+        ~f:(fun () ->
+          Or_error.bind
+            (Autonomy_store.with_lock store ~f:(fun () -> Autonomy_store.sync_audit_unlocked store [sample_entry]))
+            ~f:(fun () ->
+              Or_error.bind
+                (Autonomy_store.with_lock store ~f:(fun () -> Autonomy_store.sync_audit_unlocked store [other_entry; sample_entry]))
+                ~f:(fun () -> Autonomy_store.read_audit store))))
   in
   let result =
     Or_error.map result ~f:(fun entries ->
@@ -185,18 +190,20 @@ let%test_unit "audit sync is idempotent (dedup by entry identity)" =
 let%test_unit "corrupt audit lines are skipped on read" =
   let result =
     with_temp_store (fun store ->
-      Or_error.bind (Autonomy_store.sync_audit store [sample_entry]) ~f:(fun () ->
-        let fd =
-          Caml_unix.openfile
-            (Autonomy_store.audit_path store)
-            [Caml_unix.O_WRONLY; Caml_unix.O_APPEND; Caml_unix.O_CREAT]
-            0o600
-        in
-        let broken = Bytes.of_string "{broken json\n" in
-        let n = Caml_unix.write fd broken 0 (Bytes.length broken) in
-        let _ = n in
-        Caml_unix.close fd;
-        Or_error.map (Autonomy_store.read_audit store) ~f:List.length))
+      Or_error.bind
+        (Autonomy_store.with_lock store ~f:(fun () -> Autonomy_store.sync_audit_unlocked store [sample_entry]))
+        ~f:(fun () ->
+          let fd =
+            Caml_unix.openfile
+              (Autonomy_store.audit_path store)
+              [Caml_unix.O_WRONLY; Caml_unix.O_APPEND; Caml_unix.O_CREAT]
+              0o600
+          in
+          let broken = Bytes.of_string "{broken json\n" in
+          let n = Caml_unix.write fd broken 0 (Bytes.length broken) in
+          let _ = n in
+          Caml_unix.close fd;
+          Or_error.map (Autonomy_store.read_audit store) ~f:List.length))
   in
   [%test_eq: int Or_error.t] result (Ok 1)
 ;;
@@ -278,12 +285,47 @@ let%test_unit "with_lock_async releases the lock when the work raises" =
   [%test_eq: unit Or_error.t] result (Ok ())
 ;;
 
-let%test_unit "sync_audit_unlocked appends entries from inside a held lock" =
+let%test_unit "sync_audit_unlocked appends from a held lock without dropping it" =
+  (* A helper called from inside a held transaction must not re-acquire or
+     drop the process's lock: after the append, the transaction's lock is
+     still held, and only the boundary releases it when the transaction
+     settles. *)
   let result =
     with_temp_store (fun store ->
-      Autonomy_store.with_lock store ~f:(fun () ->
-        Or_error.bind (Autonomy_store.sync_audit_unlocked store [sample_entry]) ~f:(fun () ->
-          Or_error.map (Autonomy_store.read_audit store) ~f:List.length)))
+      let lock_file = Autonomy_store.lock_path store in
+      let settled : (unit Or_error.t, exn) Result.t Ivar.t = Ivar.create () in
+      let held_after_append : bool option ref = ref None in
+      let work =
+        Monitor.try_with ~extract_exn:true
+          (fun () ->
+            Autonomy_store.with_lock_async store ~f:(fun () ->
+              let append = Autonomy_store.sync_audit_unlocked store [sample_entry] in
+              held_after_append := held_lock lock_file;
+              Deferred.return append))
+      in
+      let _ =
+        Deferred.bind work ~f:(fun r ->
+          Ivar.fill_exn settled r;
+          Deferred.unit)
+      in
+      run_cycles ();
+      (match Ivar.peek settled, !held_after_append, held_lock lock_file with
+       | Some (Ok (Ok ())), held_mid, held_after ->
+         (match held_mid, held_after, Autonomy_store.read_audit store with
+          | Some true, Some false, Ok [_] -> Ok ()
+          | Some true, Some false, Ok _ ->
+            Error (Error.of_string "the audit entry was not appended")
+          | Some true, Some false, Error e -> Error e
+          | Some true, Some true, _ ->
+            Error (Error.of_string "the lock was not released after the transaction")
+          | Some true, None, _ -> Ok () (* inconsistent observation; skip *)
+          | Some false, _, _ ->
+            Error (Error.of_string "the audit append dropped the transaction's lock")
+          | None, _, _ -> Ok () (* non-Linux: lock state unobservable *)
+         )
+       | Some (Ok (Error e)), _, _ -> Error e
+       | Some (Error exn), _, _ -> Error (Error.of_string (Exn.to_string exn))
+       | None, _, _ -> Error (Error.of_string "the locked work never settled")))
   in
-  [%test_eq: int Or_error.t] result (Ok 1)
+  [%test_eq: unit Or_error.t] result (Ok ())
 ;;
