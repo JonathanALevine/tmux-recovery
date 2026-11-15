@@ -213,6 +213,92 @@ let with_codex_fixture f =
 
 let with_codex_databases f = with_codex_fixture (fun config _ -> f config)
 
+let%test_unit "Codex reads an idle WAL database after its journal files are removed" =
+  with_codex_fixture (fun config root ->
+    let path = Filename.concat root "state_5.sqlite" in
+    let database = Sqlite3.db_open path in
+    sqlite_exec database "PRAGMA journal_mode=WAL";
+    assert (Sqlite3.db_close database);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-wal")) `No);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-shm")) `No);
+    let resume =
+      Codex.lookup_for_processes
+        config
+        ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+        ~pids:[]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.cwd "/tmp/project")
+;;
+
+let%test_unit "Codex process logs can be read from an idle WAL database" =
+  with_codex_fixture (fun config root ->
+    let path = Filename.concat root "logs_2.sqlite" in
+    let database = Sqlite3.db_open path in
+    sqlite_exec database "PRAGMA journal_mode=WAL";
+    assert (Sqlite3.db_close database);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-wal")) `No);
+    let resume =
+      Codex.lookup_for_processes
+        ~allow_cwd_fallback:false
+        config
+        ~pids:[ 4242 ]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.thread_id "019f8c7e-0000-7000-8000-000000000001")
+;;
+
+let%test_unit "Codex reads current committed data that is still in the WAL" =
+  with_codex_fixture (fun config root ->
+    let database = Sqlite3.db_open (Filename.concat root "state_5.sqlite") in
+    Exn.protect
+      ~finally:(fun () -> assert (Sqlite3.db_close database))
+      ~f:(fun () ->
+        sqlite_exec database "PRAGMA journal_mode=WAL";
+        sqlite_exec database "PRAGMA wal_autocheckpoint=0";
+        sqlite_exec
+          database
+          "UPDATE threads SET cwd = '/tmp/current-wal' WHERE id = \
+           '019f8c7e-0000-7000-8000-000000000001'";
+        let resume =
+          Codex.lookup_for_processes
+            config
+            ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+            ~pids:[]
+            ~fallback_cwd:"/tmp/project"
+          |> Or_error.ok_exn
+          |> Option.value_exn
+        in
+        [%test_eq: string] resume.cwd "/tmp/current-wal"))
+;;
+
+let%test_unit "Codex database connections prohibit SQL writes" =
+  with_codex_fixture (fun config root ->
+    let database = Sqlite3.db_open (Filename.concat root "state_5.sqlite") in
+    sqlite_exec database "ALTER TABLE threads RENAME TO saved_threads";
+    (* Expose the reader connection's write guard through an ordinary provider query. *)
+    sqlite_exec
+      database
+      "CREATE VIEW threads AS SELECT id, CASE (SELECT query_only FROM pragma_query_only) \
+       WHEN 1 THEN '/tmp/query-only' ELSE '/tmp/writable' END AS cwd, updated_at, \
+       updated_at_ms, approval_mode, sandbox_policy, archived, source FROM saved_threads";
+    assert (Sqlite3.db_close database);
+    let resume =
+      Codex.lookup_for_processes
+        config
+        ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+        ~pids:[]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.cwd "/tmp/query-only")
+;;
+
 let%test_unit "Codex provider lookup prefers the exact process thread" =
   with_codex_databases (fun config ->
     let resume =
@@ -1212,7 +1298,27 @@ let%test_unit "database failures remain observable instead of appearing threadle
         [ "p20"; lock root first ]
     in
     assert (Map.is_empty result.resumes);
-    assert (not (List.is_empty result.observation_errors)))
+    assert (not (List.is_empty result.observation_errors));
+    assert (Poly.equal (Sys_unix.file_exists (Filename.concat root "state_5.sqlite")) `No))
+;;
+
+let%test_unit "database query failures retain SQLite's detailed diagnosis" =
+  with_codex_fixture (fun config root ->
+    Out_channel.write_all
+      (Filename.concat root "state_5.sqlite")
+      ~data:"not a SQLite database";
+    let result =
+      capture
+        config
+        (workspace ())
+        [ "10 1 zsh"; "20 10 codex" ]
+        [ "p20"; lock root first ]
+    in
+    assert (Map.is_empty result.resumes);
+    let error = List.hd_exn result.observation_errors |> Error.to_string_hum in
+    assert (String.is_substring error ~substring:"NOTADB");
+    assert (String.is_substring error ~substring:"extended_code 26");
+    assert (String.is_substring error ~substring:"file is not a database"))
 ;;
 
 let%test_unit "capture never guesses a latest conversation from its directory" =

@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Read idle Codex WAL databases even when SQLite has removed their journal
+  sidecars. Allow journal management while enforcing query-only access and never
+  creating a missing database; this prevents repeated `CANTOPEN` failures from
+  delaying or rejecting snapshots. Preserve detailed SQLite errors in diagnostics.
 - Keep autonomy audit writes inside the caller's transaction lock. Remove the
   lock-taking audit helper and verify that appending an audit entry does not
   release the enclosing transaction's lock.
