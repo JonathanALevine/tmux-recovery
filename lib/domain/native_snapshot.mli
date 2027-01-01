@@ -21,6 +21,7 @@ type t =
   ; workspace : Workspace.t
   ; codex_resumes : Recovery.Codex_resume.t String.Map.t
   ; codex_unresolved : String.Set.t
+  ; agy_conversations : string String.Map.t
   }
 [@@deriving equal, sexp_of]
 
@@ -44,6 +45,7 @@ type restore_plan =
 val create
   :  ?codex_resumes:Recovery.Codex_resume.t String.Map.t
   -> ?codex_unresolved:String.Set.t
+  -> ?agy_conversations:string String.Map.t
   -> id:Snapshot.Id.t
   -> created_at:Time_ns.t
   -> trigger:Trigger.t

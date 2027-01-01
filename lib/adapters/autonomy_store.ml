@@ -93,7 +93,7 @@ let fsync_directory directory =
 (** Atomically write [contents] to [path]: write a temp file in the same directory, fsync
     the file, rename it into place, and fsync the directory so the rename is durable. The
     temp file is removed if the write fails. This is the same pattern the native snapshot
-    adapter uses to commit snapshot files and the latest/last-good pointers. *)
+    adapter uses to commit snapshot files and the latest pointer. *)
 let atomic_write path contents =
   let dir = Filename.dirname path in
   let tmp =

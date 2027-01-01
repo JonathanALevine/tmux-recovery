@@ -9,7 +9,7 @@ type config =
   }
 
 val default_config : ?socket_name:string -> unit -> config
-val observe : config -> Workspace.t Or_error.t Deferred.t
+val observe : ?for_snapshot:bool -> config -> Workspace.t Or_error.t Deferred.t
 val sanitize_capture_line : string -> string
 val capture_pane : config -> pane_id:string -> string list Or_error.t Deferred.t
 
@@ -28,6 +28,22 @@ val verify_restored
   -> unit Or_error.t
 
 val destroy_restored : config -> restore_result -> unit Deferred.t
+
+(** Only accepts a saved ID mapped to a new pane by this restore. *)
+val close_restored_pane
+  :  config
+  -> restore_result
+  -> saved_id:string
+  -> unit Or_error.t Deferred.t
+
+val capture_agy : config -> Workspace.t -> string String.Map.t Deferred.t
+
+val resume_agy
+  :  config
+  -> pane_id:string
+  -> cwd:string
+  -> conversation_id:string
+  -> unit Or_error.t Deferred.t
 
 val restart_approved
   :  config

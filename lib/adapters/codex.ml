@@ -490,32 +490,29 @@ let executable config =
 let validate config resume =
   In_thread.run (fun () ->
     let open Or_error.Let_syntax in
-    let%bind executable = executable config in
     let%bind current =
       with_readonly_database config.state_database (fun database ->
         state_by_thread database resume.Recovery.Codex_resume.thread_id)
     in
-    let%bind current =
-      Or_error.of_option
-        current
-        ~error:
-          (Error.create_s
-             [%message "Codex thread is no longer available" (resume.thread_id : string)])
-    in
-    let cwd =
-      match Sys_unix.is_directory resume.cwd with
-      | `Yes -> resume.cwd
-      | `No | `Unknown -> current.cwd
-    in
-    let%map () =
-      match Sys_unix.is_directory cwd with
-      | `Yes -> Ok ()
-      | `No | `Unknown ->
-        Or_error.error_s [%message "Codex working directory is unavailable" cwd]
-    in
-    { executable
-    ; cwd
-    ; thread_id = resume.thread_id
-    ; bypass_approvals = resume.bypass_approvals
-    })
+    match current with
+    | None -> Ok None
+    | Some current ->
+      let%bind executable = executable config in
+      let cwd =
+        match Sys_unix.is_directory resume.cwd with
+        | `Yes -> resume.cwd
+        | `No | `Unknown -> current.cwd
+      in
+      let%map () =
+        match Sys_unix.is_directory cwd with
+        | `Yes -> Ok ()
+        | `No | `Unknown ->
+          Or_error.error_s [%message "Codex working directory is unavailable" cwd]
+      in
+      Some
+        { executable
+        ; cwd
+        ; thread_id = resume.thread_id
+        ; bypass_approvals = resume.bypass_approvals
+        })
 ;;

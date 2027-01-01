@@ -132,7 +132,6 @@ let make_deps (world : world) : Runner.deps =
                   ; created_at = get world.now_ref
                   ; size_bytes = 1L
                   ; latest = true
-                  ; last_good = true
                   ; validity = Domain_snapshot.Valid
                   ; warnings = []
                   ; session_count = 1

@@ -51,6 +51,6 @@ val prepare_restore : t -> Snapshot.Id.t -> Domain.restore_plan Or_error.t Defer
 
 val restore
   :  t
-  -> Snapshot.Id.t
+  -> string
   -> launch_applications:bool
   -> restore_result Or_error.t Deferred.t

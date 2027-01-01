@@ -132,7 +132,7 @@ let load_sync config id =
       snapshot)
 ;;
 
-let summary_of_snapshot config ~latest ~last_good (snapshot : Domain.t) =
+let summary_of_snapshot config ~latest (snapshot : Domain.t) =
   let snapshot_path = snapshot_file config.directory snapshot.Domain.id in
   let hash_path = hash_file config.directory snapshot.id in
   let size_bytes =
@@ -144,7 +144,6 @@ let summary_of_snapshot config ~latest ~last_good (snapshot : Domain.t) =
   ; created_at = snapshot.created_at
   ; size_bytes
   ; latest
-  ; last_good
   ; validity = Valid
   ; warnings =
       (if Set.is_empty snapshot.codex_unresolved
@@ -152,7 +151,7 @@ let summary_of_snapshot config ~latest ~last_good (snapshot : Domain.t) =
        else
          [ [%string
              "%{Set.length snapshot.codex_unresolved#Int} Codex pane(s) lack a durable \
-              thread reference"]
+              thread reference and will close during restore"]
          ])
   ; session_count = Map.length snapshot.workspace.sessions
   ; window_count = Map.length snapshot.workspace.windows
@@ -174,8 +173,7 @@ let list_sync config =
   | `Unknown -> Or_error.error_string "could not inspect native snapshot directory"
   | `Yes ->
     let open Or_error.Let_syntax in
-    let%bind latest = pointer_id config.directory "latest"
-    and last_good = pointer_id config.directory "last-good" in
+    let%bind latest = pointer_id config.directory "latest" in
     let ids =
       Sys_unix.ls_dir config.directory
       |> List.filter_map ~f:(fun name ->
@@ -193,7 +191,6 @@ let list_sync config =
           ( summary_of_snapshot
               config
               ~latest:(Option.exists latest ~f:(Snapshot.Id.equal id))
-              ~last_good:(Option.exists last_good ~f:(Snapshot.Id.equal id))
               snapshot
             :: summaries
           , warnings )
@@ -215,7 +212,6 @@ let list_sync config =
             ; created_at
             ; size_bytes
             ; latest = Option.exists latest ~f:(Snapshot.Id.equal id)
-            ; last_good = Option.exists last_good ~f:(Snapshot.Id.equal id)
             ; validity = Invalid [ Error.to_string_hum error |> String.strip ]
             ; warnings = []
             ; session_count = 0
@@ -295,10 +291,6 @@ let save_sync config ~socket_name (snapshot : Domain.t) =
         let hash = Sha256.digest_string contents in
         write_file (Filename.concat temporary_directory "snapshot.json") contents;
         write_file (Filename.concat temporary_directory "SHA256SUM") (hash ^ "\n");
-        let temporary_config =
-          { config with directory = Filename.dirname temporary_directory }
-        in
-        let temporary_id = id in
         let staged_file = Filename.concat temporary_directory "snapshot.json" in
         let staged_hash = Filename.concat temporary_directory "SHA256SUM" in
         let staged_contents = In_channel.read_all staged_file in
@@ -308,23 +300,16 @@ let save_sync config ~socket_name (snapshot : Domain.t) =
         ignore
           (Yojson.Safe.from_string staged_contents |> Domain.of_yojson |> Or_error.ok_exn
            : Domain.t);
-        ignore temporary_config;
-        ignore temporary_id;
         fsync_directory temporary_directory;
         Core_unix.rename ~src:temporary_directory ~dst:final_directory;
-        let valid_last_good_exists =
-          match pointer_id config.directory "last-good" with
-          | Ok (Some previous) -> Result.is_ok (load_sync config previous)
-          | Ok None | Error _ -> false
-        in
-        let promote_to_last_good =
-          Set.is_empty snapshot.codex_unresolved || not valid_last_good_exists
-        in
-        replace_pointer config.directory "latest" id;
-        if promote_to_last_good then replace_pointer config.directory "last-good" id;
-        fsync_directory config.directory;
         let committed = load_sync config id |> Or_error.ok_exn in
-        summary_of_snapshot config ~latest:true ~last_good:promote_to_last_good committed)
+        replace_pointer config.directory "latest" id;
+        (* Retire only symlinks from older installations, never their targets. *)
+        List.iter [ "last-good"; "last-restored" ] ~f:(fun name ->
+          let path = Filename.concat config.directory name in
+          if Poly.equal (Sys_unix.is_symlink path) `Yes then Core_unix.unlink path);
+        fsync_directory config.directory;
+        summary_of_snapshot config ~latest:true committed)
       ~finally:(fun () -> remove_temp temporary_directory))
 ;;
 
@@ -337,7 +322,7 @@ let load config id = In_thread.run (fun () -> load_sync config id)
 let resolve config selector =
   In_thread.run (fun () ->
     match selector with
-    | "latest" | "last-good" ->
+    | "latest" ->
       pointer_id config.directory selector
       |> Or_error.bind ~f:(function
         | Some id -> Ok id
@@ -354,8 +339,7 @@ let prune_candidates config ~now:_ catalog =
   catalog.Snapshot.snapshots
   |> Snapshot.sort_newest_first
   |> Fn.flip List.drop (Int.max 1 config.maximum_snapshots)
-  |> List.filter ~f:(fun (item : Snapshot.summary) ->
-    (not item.latest) && not item.last_good)
+  |> List.filter ~f:(fun (item : Snapshot.summary) -> not item.latest)
 ;;
 
 let delete_bundle config (summary : Snapshot.summary) =

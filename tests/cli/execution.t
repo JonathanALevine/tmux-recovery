@@ -78,7 +78,7 @@ Threshold-only updates preserve the selected mode and update the saved policy.
 
 Import commits a native snapshot immediately. A saved command is data and must
 never execute during import. Retention then deletes an eligible old bundle while
-preserving an old last-good pointer and the latest snapshot.
+preserving the latest snapshot.
 
   $ mkdir legacy
   $ printf 'pane\twork\t0\t1\t:*\t0\tshell\t:/tmp\t1\tsh\t:touch %s/import-command-ran\nwindow\twork\t0\t:main\t1\t:*\tlayout\ton\nstate\twork\twork\n' "$PWD" > legacy/tmux_resurrect_20260720T213239.txt
@@ -90,13 +90,11 @@ preserving an old last-good pointer and the latest snapshot.
   $ ../../bin/headless.exe snapshots import-resurrect tmux_resurrect_20260720T213239.txt --directory "$PWD/legacy" --native-directory "$native" --json > import.json
   $ second=$(readlink "$native/latest")
   $ for n in 3 4 5 6 7 8 9 10 11 12; do ../../bin/headless.exe snapshots import-resurrect tmux_resurrect_20260720T213239.txt --directory "$PWD/legacy" --native-directory "$native" --json > import.json || exit 1; done
-  $ rm "$native/last-good"
-  $ ln -s "$first" "$native/last-good"
   $ ../../bin/headless.exe snapshots prune --native-directory "$native" --json > prune.json
   $ sed -n '/"applied":/p' prune.json
       "applied": true,
-  $ test -d "$native/$first"
+  $ test ! -e "$native/$first"
   $ test ! -e "$native/$second"
   $ test -f "$native/latest/snapshot.json"
-  $ test -f "$native/last-good/snapshot.json"
+  $ test ! -L "$native/last-good"
   $ test ! -e import-command-ran

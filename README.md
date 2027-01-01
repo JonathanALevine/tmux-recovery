@@ -110,7 +110,7 @@ tmux-recovery snapshots list
 # Save
 tmux-recovery snapshot
 
-# Restore the last known-good snapshot
+# Restore the latest workspace
 tmux-recovery restore
 
 # Install periodic save and login-restore services
@@ -126,6 +126,28 @@ preserving protected recovery points. Inspection commands such as `service plan`
 A restore refuses to run when the target already contains sessions. Use
 `--socket recovery-test` to rehearse against a disposable named socket, or
 `--no-applications` to restore only tmux structure and shells.
+
+Login and plain `restore` always use `latest`. Saving advances this pointer
+even if some Codex panes lack a thread ID. If the latest bundle is missing or
+fails validation, recovery stops before creating sessions. To deliberately
+choose a historical bundle, pass its exact ID to `restore`.
+
+During restore, tmux closes newly created Codex panes with no saved thread
+ID or a deleted or archived thread. Other panes in the same window stay open.
+Empty windows and sessions disappear. If the database or executable is
+unavailable, a known thread keeps its pane and recovery reports the error.
+Saving never closes live panes. `--no-applications`
+also drops panes recorded as unresolved, but skips checking saved thread IDs
+and launches no applications.
+
+Antigravity panes started directly with `agy --conversation UUID` can reopen
+that conversation when its local database and `~/.local/bin/agy` exist.
+The saved command line is never replayed.
+
+To keep an unwanted restored session running outside new snapshots, run
+`tmux set-option -t SESSION -F @tmux-recovery-parked '#{session_activity}.#{session_windows}'`.
+Attaching or changing the window count makes it eligible for snapshots again.
+To undo the exclusion directly, run `tmux set-option -ut SESSION @tmux-recovery-parked`.
 
 Run `tmux-recovery help` for the full command tree and
 `tmux-recovery help COMMAND` for command-specific options.
@@ -145,8 +167,6 @@ Observation failures cancel pending cleanup and restart the eligibility period.
 
 Use `autonomy status` to inspect the policy, `autonomy pause` / `autonomy resume`
 to suspend/resume it, or `autonomy configure --mode off` to disable it.
-The TUI's `p` key pauses or resumes the same persisted pipeline; background services
-continue operating independently of the TUI.
 
 ## Upgrading existing installations
 

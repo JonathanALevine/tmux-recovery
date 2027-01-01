@@ -239,7 +239,6 @@ let print_snapshot_summary (summary : Snapshot.summary) =
   let marker = if summary.latest then "*" else " " in
   let badges =
     [ Option.some_if summary.latest "latest"
-    ; Option.some_if summary.last_good "last-good"
     ; Option.some_if summary.legacy "legacy"
     ; Option.some_if summary.manifest "manifest"
     ; (match summary.validity with
@@ -321,7 +320,6 @@ let snapshots_show_command =
          printf "Created:       %s\n" (Snapshot.Id.display_time summary.id);
          printf "Validity:      %s\n" (Snapshot.validity_label summary.validity);
          printf "Latest:        %b\n" summary.latest;
-         printf "Last good:     %b\n" summary.last_good;
          printf "Sessions:      %d\n" summary.session_count;
          printf "Windows:       %d\n" summary.window_count;
          printf "Panes:         %d\n" summary.pane_count;
@@ -387,15 +385,15 @@ let snapshots_save_command =
 
 let snapshots_restore_command =
   Command.async_or_error
-    ~summary:"Restore a guarded native snapshot"
-    (let%map_open.Command selector = anon (maybe ("SNAPSHOT|latest|last-good" %: string))
+    ~summary:"Restore latest by default and close unresolved Codex panes"
+    (let%map_open.Command selector = anon (maybe ("SNAPSHOT|latest" %: string))
      and socket_name = socket_param
      and native_directory = native_snapshot_directory_param
      and no_applications =
        flag
          "--no-applications"
          no_arg
-         ~doc:" restore structure and shells without restarting applications"
+         ~doc:" skip application startup and still close panes saved as unresolved"
      and if_empty =
        flag
          "--if-empty"
@@ -405,7 +403,6 @@ let snapshots_restore_command =
      and json = json_param in
      fun () ->
        let open Deferred.Or_error.Let_syntax in
-       let selector = Option.value selector ~default:"last-good" in
        let snapshots =
          App_snapshot.create ?native_directory ?socket_name ~tool_version:version ()
        in
@@ -436,9 +433,12 @@ let snapshots_restore_command =
          then print_endline "No restore needed: target already contains sessions.";
          return ())
        else (
-         let%bind id = App_snapshot.resolve_native snapshots selector in
+         let selector = Option.value selector ~default:"latest" in
          let%bind result =
-           App_snapshot.restore snapshots id ~launch_applications:(not no_applications)
+           App_snapshot.restore
+             snapshots
+             selector
+             ~launch_applications:(not no_applications)
          in
          let%map () =
            App_service.record_restore_run
@@ -473,7 +473,7 @@ let snapshots_restore_command =
 let snapshots_validate_command =
   Command.async_or_error
     ~summary:"Validate a native snapshot bundle and its integrity hash"
-    (let%map_open.Command selector = anon ("SNAPSHOT|latest|last-good" %: string)
+    (let%map_open.Command selector = anon ("SNAPSHOT|latest" %: string)
      and native_directory = native_snapshot_directory_param
      and json = json_param in
      fun () ->
@@ -752,9 +752,8 @@ let doctor_command =
        let%bind recovery_plan = App_recovery.plan recovery_service in
        let%bind snapshots = App_snapshot.list (App_snapshot.create ()) in
        let%bind services = App_service.status (App_service.create ()) in
-       let native_last_good =
-         List.find snapshots.snapshots ~f:(fun summary ->
-           summary.last_good && (not summary.legacy) && Snapshot.is_valid summary)
+       let native_latest =
+         Option.filter (Snapshot.latest snapshots) ~f:Snapshot.is_valid
        in
        let recovery_count action =
          List.Assoc.find
@@ -780,23 +779,22 @@ let doctor_command =
                "%{Map.length workspace.sessions#Int} sessions / %{Map.length \
                 workspace.windows#Int} canonical windows / %{Map.length \
                 workspace.panes#Int} panes"] )
-         ; ( "native last-good"
-           , (if Option.is_some native_last_good then `Pass else `Warn)
+         ; ( "latest snapshot"
+           , (if Option.is_some native_latest then `Pass else `Warn)
            , Option.value_map
-               native_last_good
-               ~default:"no valid native last-good snapshot"
+               native_latest
+               ~default:"latest native snapshot missing or invalid"
                ~f:(fun summary -> Snapshot.Id.to_string summary.id) )
          ; ( "application recovery"
            , (if blocked = 0 then `Pass else `Warn)
            , if blocked = 0
              then
                [%string
-                 "%{codex_resumes#Int} exact Codex resume(s) · no panes fall back to \
-                  shells"]
+                 "%{codex_resumes#Int} exact Codex resume(s) · no unresolved Codex panes"]
              else
                [%string
                  "%{codex_resumes#Int} exact Codex resume(s) · %{blocked#Int} pane(s) \
-                  lack durable application state and will restore as usable shells"] )
+                  lack a Codex thread and will close on restore"] )
          ; ( "managed services"
            , (if Service.equal_ownership services.ownership Managed then `Pass else `Warn)
            , [%string

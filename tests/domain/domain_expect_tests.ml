@@ -114,6 +114,7 @@ let%test_unit "Codex panes resume only with a validated durable thread reference
   in
   let blocked = Recovery.classify pane in
   [%test_eq: Recovery.Action.t] blocked.action Blocked;
+  [%test_eq: string] blocked.fidelity "closed on restore";
   let resume =
     Recovery.Codex_resume.create
       ~thread_id:"019f8c7e-1234-7abc-8def-0123456789ab"
@@ -196,6 +197,39 @@ let%test_unit "native snapshot IDs and JSON round-trip the canonical graph" =
     }
   in
   assert (Workspace.equal decoded.workspace expected)
+;;
+
+let%test_unit "only explicit Antigravity IDs round-trip on matching panes" =
+  let base = sample_workspace () in
+  let panes = Map.map base.panes ~f:(fun pane -> { pane with current_command = "agy" }) in
+  let workspace = { base with panes } in
+  let created_at = Time_ns.epoch in
+  let id = Snapshot.Id.create_native ~created_at ~nonce:"11a1b2c3" |> Or_error.ok_exn in
+  let create workspace value =
+    Native_snapshot.create
+      ~agy_conversations:(String.Map.singleton "%1" value)
+      ~id
+      ~created_at
+      ~trigger:Timer
+      ~tool_version:"test"
+      workspace
+  in
+  let conversation = "11111111-2222-3333-abcd-0123456789ef" in
+  assert (Result.is_error (create workspace "../../unsafe"));
+  assert (Result.is_error (create base conversation));
+  let snapshot =
+    create workspace conversation
+    |> Or_error.ok_exn
+    |> Native_snapshot.to_yojson
+    |> Native_snapshot.of_yojson
+    |> Or_error.ok_exn
+  in
+  let decision = List.hd_exn (Native_snapshot.restore_plan snapshot).recovery.decisions in
+  [%test_eq: string option] decision.executable (Some "agy");
+  [%test_eq: string list] decision.argv [ "--conversation"; conversation ];
+  [%test_eq: Recovery.Action.t]
+    (List.hd_exn (Recovery.plan workspace).decisions).action
+    Shell_fallback
 ;;
 
 let%test_unit "service vocabulary stays manager-neutral" =

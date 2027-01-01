@@ -126,7 +126,6 @@ let summarize_lines ~id ~created_at ~size_bytes ~latest ~manifest lines =
   ; created_at
   ; size_bytes
   ; latest
-  ; last_good = false
   ; validity
   ; warnings = List.rev !warnings
   ; session_count = Set.length !sessions
@@ -139,15 +138,9 @@ let summarize_lines ~id ~created_at ~size_bytes ~latest ~manifest lines =
 
 let catalog_of_summaries ~directory ~directory_exists ~current ~warnings summaries =
   let sorted = Snapshot.sort_newest_first summaries in
-  let last_good_id =
-    List.find sorted ~f:Snapshot.is_valid |> Option.map ~f:(fun item -> item.Snapshot.id)
-  in
   let snapshots =
     List.map sorted ~f:(fun item ->
-      { item with
-        latest = Option.exists current ~f:(Snapshot.Id.equal item.id)
-      ; last_good = Option.exists last_good_id ~f:(Snapshot.Id.equal item.id)
-      })
+      { item with latest = Option.exists current ~f:(Snapshot.Id.equal item.id) })
   in
   { Snapshot.directory; directory_exists; snapshots; warnings }
 ;;

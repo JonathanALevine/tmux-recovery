@@ -1,5 +1,7 @@
 open! Core
 
+val valid_conversation_id : string -> bool
+
 module Action : sig
   type t =
     | Shell_fallback
@@ -47,12 +49,14 @@ type plan =
 val classify
   :  ?codex_resume:Codex_resume.t
   -> ?codex_detected:bool
+  -> ?agy_conversation:string
   -> Workspace.Pane.t
   -> decision
 
 val plan
   :  ?codex_resumes:Codex_resume.t String.Map.t
   -> ?codex_detected:String.Set.t
+  -> ?agy_conversations:string String.Map.t
   -> Workspace.t
   -> plan
 
