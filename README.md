@@ -25,18 +25,19 @@ and resume Codex panes when a durable thread ID is available.
 
 ## Install from source
 
-The TUI currently requires the public OxCaml 5.2 toolchain used by
-`Bonsai_term`.
+The TUI uses the public OxCaml 5.2 toolchain required by `Bonsai_term`.
+Use the same repository revisions and dependency lock as the release builds.
+Newer OxCaml package patches can require a different compiler.
 
 ```sh
 git clone https://github.com/JonathanALevine/tmux-recovery.git
 cd tmux-recovery
 
 opam init -y --bare
-opam update --all
-opam switch create . 5.2.0+ox \
-  --repos ox=git+https://github.com/oxcaml/opam-repository.git,default
-opam install . --deps-only --with-test -y
+ox=git+https://github.com/oxcaml/opam-repository.git#c2662be9bcad3875554acccff7bd1e3fe8cb57bc
+default=git+https://github.com/ocaml/opam-repository.git#112bb8313c7cf297f58fd62fe3ecab47898f39b3
+opam switch create . 5.2.0+ox --repos "tr-ox=$ox,tr-default=$default"
+opam install . --deps-only --with-test --locked -y
 opam install . -y
 ```
 

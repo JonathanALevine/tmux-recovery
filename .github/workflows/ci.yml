@@ -36,12 +36,13 @@ jobs:
           ocaml-compiler: ${{ matrix.ocaml }}
           cache: false
           # bonsai / bonsai_term are published from the oxcaml (ox) repository.
+          # Keep the OxCaml patch guards in sync with tmux-recovery.opam.locked.
           opam-repositories: |
-            default: git+https://github.com/ocaml/opam-repository.git
-            ox: git+https://github.com/oxcaml/opam-repository.git
+            default: git+https://github.com/ocaml/opam-repository.git#112bb8313c7cf297f58fd62fe3ecab47898f39b3
+            ox: git+https://github.com/oxcaml/opam-repository.git#c2662be9bcad3875554acccff7bd1e3fe8cb57bc
 
       - name: Install dependencies
-        run: eval $(opam env) && opam install . --deps-only
+        run: eval $(opam env) && opam install . --deps-only --locked
 
       - name: Build
         run: eval $(opam env) && dune build
