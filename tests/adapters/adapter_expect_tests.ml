@@ -1142,7 +1142,8 @@ let%test_unit "ambiguous writer locks never fall back to stale argv" =
         [ "p20"; lock root first; lock root second ]
     in
     assert (Map.is_empty result.resumes);
-    assert (not (List.is_empty result.observation_errors)))
+    assert (Set.mem result.detected_panes "%1");
+    assert (List.is_empty result.observation_errors))
 ;;
 
 let%test_unit "same-process subagent locks preserve the current interactive conversation" =
@@ -1171,7 +1172,8 @@ let%test_unit "subagent locks do not disambiguate two interactive conversations"
         [ "p20"; lock root first; lock root second; lock root child ]
     in
     assert (Map.is_empty result.resumes);
-    assert (not (List.is_empty result.observation_errors)))
+    assert (Set.mem result.detected_panes "%1");
+    assert (List.is_empty result.observation_errors))
 ;;
 
 let with_updated_thread_source root thread_id source f =
@@ -1226,7 +1228,7 @@ let%test_unit "unknown or malformed sources cannot be discarded as subagent lock
               [ "p20"; lock root first; lock root child ]
           in
           assert (Map.is_empty result.resumes);
-          assert (not (List.is_empty result.observation_errors)))))
+          assert (List.is_empty result.observation_errors))))
 ;;
 
 let%test_unit "a missing locked thread cannot be ignored to select another conversation" =
@@ -1243,7 +1245,38 @@ let%test_unit "a missing locked thread cannot be ignored to select another conve
         ]
     in
     assert (Map.is_empty result.resumes);
-    assert (not (List.is_empty result.observation_errors)))
+    assert (Set.mem result.detected_panes "%1");
+    assert (List.is_empty result.observation_errors))
+;;
+
+let%test_unit "a shared Codex server can account for separate explicit clients" =
+  with_codex_fixture (fun config root ->
+    let processes =
+      [ "10 1 codex resume " ^ first
+      ; "20 10 codex app-server --listen unix://fixture"
+      ; "30 1 codex resume " ^ second
+      ]
+    and files = [ "p20"; lock root first; lock root second; lock root child ] in
+    let result = capture config (workspace ~two:true ()) processes files in
+    [%test_eq: string] (Map.find_exn result.resumes "%1").thread_id first;
+    [%test_eq: string] (Map.find_exn result.resumes "%2").thread_id second;
+    assert (List.is_empty result.observation_errors);
+    let unmatched = capture config (workspace ()) processes files in
+    assert (Map.is_empty unmatched.resumes);
+    assert (Set.mem unmatched.detected_panes "%1");
+    assert (List.is_empty unmatched.observation_errors);
+    let duplicate =
+      capture
+        config
+        (workspace ~two:true ())
+        [ "10 1 codex resume " ^ first
+        ; "20 10 codex app-server --listen unix://fixture"
+        ; "30 1 codex resume " ^ first
+        ]
+        files
+    in
+    assert (not (Map.mem duplicate.resumes "%1"));
+    assert (List.is_empty duplicate.observation_errors))
 ;;
 
 let%test_unit "subagent-only locks never fall back to a main conversation in argv or logs"
@@ -1260,6 +1293,24 @@ let%test_unit "subagent-only locks never fall back to a main conversation in arg
       assert (Map.is_empty result.resumes);
       assert (Set.mem result.detected_panes "%1");
       assert (List.is_empty result.observation_errors)))
+;;
+
+let%test_unit "unrelated Codex processes never reach the writer lock scan" =
+  with_codex_fixture (fun _ root ->
+    let ps = Filename.concat root "ps" in
+    Out_channel.write_all ps ~data:"#!/bin/sh
+echo '10 1 zsh'
+echo '99999999 1 codex'
+";
+    Core_unix.chmod ps ~perm:0o700;
+    let config =
+      Codex.create ~codex_home:root ~executable_candidates:[] ~process_executable:ps
+    in
+    let result =
+      Thread_safe.block_on_async_exn (fun () -> Codex.capture config (workspace ()))
+    in
+    assert (Set.is_empty result.detected_panes);
+    assert (List.is_empty result.observation_errors))
 ;;
 
 let%test_unit "provider outages are distinct from a successful missing-thread lookup" =

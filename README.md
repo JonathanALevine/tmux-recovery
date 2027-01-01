@@ -128,9 +128,11 @@ A restore refuses to run when the target already contains sessions. Use
 `--no-applications` to restore only tmux structure and shells.
 
 Login and plain `restore` always use `latest`. Saving advances this pointer
-even if some Codex panes lack a thread ID. If the latest bundle is missing or
-fails validation, recovery stops before creating sessions. To deliberately
-choose a historical bundle, pass its exact ID to `restore`.
+even if some Codex panes lack a thread ID. With a shared Codex app server,
+recovery matches explicit clients when each conversation lock maps to a
+unique client. Ambiguous locks leave the pane unresolved.
+If the latest bundle is missing or fails validation, recovery stops before
+creating sessions. To choose a historical bundle, pass its exact ID to `restore`.
 
 During restore, tmux closes newly created Codex panes with no saved thread
 ID or a deleted or archived thread. Other panes in the same window stay open.
