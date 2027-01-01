@@ -25,7 +25,6 @@ type summary =
   ; created_at : Time_ns.t
   ; size_bytes : int64
   ; latest : bool
-  ; last_good : bool
   ; validity : validity
   ; warnings : string list
   ; session_count : int
@@ -50,7 +49,7 @@ val find : catalog -> Id.t -> summary option
 val valid_count : catalog -> int
 val storage_bytes : catalog -> int64
 val newest : catalog -> summary option
-val last_good : catalog -> summary option
+val latest : catalog -> summary option
 val sort_newest_first : summary list -> summary list
 val summary_to_yojson : summary -> Yojson.Safe.t
 val catalog_to_yojson : catalog -> Yojson.Safe.t

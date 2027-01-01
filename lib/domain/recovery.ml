@@ -23,6 +23,14 @@ module Action = struct
   ;;
 end
 
+let valid_conversation_id value =
+  String.length value = 36
+  && String.for_alli value ~f:(fun index character ->
+    match index with
+    | 8 | 13 | 18 | 23 -> Char.equal character '-'
+    | _ -> Char.is_hex_digit character)
+;;
+
 module Codex_resume = struct
   type t =
     { thread_id : string
@@ -31,22 +39,8 @@ module Codex_resume = struct
     }
   [@@deriving equal, sexp_of]
 
-  let is_hex = function
-    | '0' .. '9' | 'a' .. 'f' | 'A' .. 'F' -> true
-    | _ -> false
-  ;;
-
-  let valid_thread_id value =
-    String.length value = 36
-    && List.for_all [ 8; 13; 18; 23 ] ~f:(fun index -> Char.equal value.[index] '-')
-    && String.for_alli value ~f:(fun index character ->
-      if List.mem [ 8; 13; 18; 23 ] index ~equal:Int.equal
-      then Char.equal character '-'
-      else is_hex character)
-  ;;
-
   let create ~thread_id ~cwd ~bypass_approvals =
-    if not (valid_thread_id thread_id)
+    if not (valid_conversation_id thread_id)
     then Or_error.error_s [%message "invalid Codex thread ID" thread_id]
     else if String.is_empty (String.strip cwd)
     then Or_error.error_string "Codex resume working directory is empty"
@@ -105,7 +99,12 @@ let fixed (pane : Workspace.Pane.t) action executable fidelity reason =
   }
 ;;
 
-let classify ?codex_resume ?(codex_detected = false) (pane : Workspace.Pane.t) =
+let classify
+  ?codex_resume
+  ?(codex_detected = false)
+  ?agy_conversation
+  (pane : Workspace.Pane.t)
+  =
   let command = basename pane.current_command in
   match codex_resume, codex_detected, command with
   | Some (resume : Codex_resume.t), _, _ ->
@@ -129,7 +128,7 @@ let classify ?codex_resume ?(codex_detected = false) (pane : Workspace.Pane.t) =
     ; action = Blocked
     ; executable = None
     ; argv = []
-    ; fidelity = "shell fallback"
+    ; fidelity = "closed on restore"
     ; reason = "Codex is running, but no durable thread reference is available"
     ; rule_id = Some "adapter:codex:missing-thread"
     }
@@ -143,6 +142,29 @@ let classify ?codex_resume ?(codex_detected = false) (pane : Workspace.Pane.t) =
     ; reason = "pane is already at an interactive shell"
     ; rule_id = None
     }
+  | None, false, "agy" ->
+    (match agy_conversation with
+     | Some id when valid_conversation_id id ->
+       { (fixed
+            pane
+            Restart
+            "agy"
+            "same Antigravity conversation"
+            "explicit conversation ID")
+         with
+         argv = [ "--conversation"; id ]
+       ; rule_id = Some "adapter:agy:v1"
+       }
+     | _ ->
+       { pane_id = pane.id
+       ; observed = pane.current_command
+       ; action = Shell_fallback
+       ; executable = None
+       ; argv = []
+       ; fidelity = "layout and working directory"
+       ; reason = "no explicit Antigravity conversation ID"
+       ; rule_id = None
+       })
   | None, false, (("htop" | "btop" | "top") as executable) ->
     fixed
       pane
@@ -170,7 +192,7 @@ let classify ?codex_resume ?(codex_detected = false) (pane : Workspace.Pane.t) =
     ; action = Blocked
     ; executable = None
     ; argv = []
-    ; fidelity = "shell fallback"
+    ; fidelity = "closed on restore"
     ; reason = "no durable Codex thread reference was captured for this pane"
     ; rule_id = Some "adapter:codex:missing-thread"
     }
@@ -189,6 +211,7 @@ let classify ?codex_resume ?(codex_detected = false) (pane : Workspace.Pane.t) =
 let plan
   ?(codex_resumes = String.Map.empty)
   ?(codex_detected = String.Set.empty)
+  ?(agy_conversations = String.Map.empty)
   workspace
   =
   let panes =
@@ -206,14 +229,12 @@ let plan
       classify
         ?codex_resume:(Map.find codex_resumes pane.Workspace.Pane.id)
         ~codex_detected:(Set.mem codex_detected pane.id)
+        ?agy_conversation:(Map.find agy_conversations pane.id)
         pane)
   in
   let warnings =
     if List.exists decisions ~f:(fun decision -> Action.equal decision.action Blocked)
-    then
-      [ "one or more applications require an adapter or explicit rule; their panes will \
-         remain usable shells"
-      ]
+    then [ "unresolved Codex panes will close during restore" ]
     else []
   in
   { source = workspace.source; decisions; warnings }

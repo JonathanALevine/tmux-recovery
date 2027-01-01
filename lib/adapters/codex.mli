@@ -57,5 +57,6 @@ val capture_from_observations
   -> open_files:string list Or_error.t
   -> capture
 
-(** Revalidate the provider record and installed executable immediately before launch. *)
-val validate : config -> Recovery.Codex_resume.t -> launch Or_error.t Deferred.t
+(** [Ok None] is a missing or archived conversation. Database and launch failures are
+    separate errors, not evidence that the thread disappeared. *)
+val validate : config -> Recovery.Codex_resume.t -> launch option Or_error.t Deferred.t

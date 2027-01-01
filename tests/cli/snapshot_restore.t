@@ -16,7 +16,8 @@ and locks are isolated; no installed service or default tmux socket is used.
   $ sed -n '/"saved":/p' saved.json
       "saved": true,
   $ test -f "$native/latest/snapshot.json"
-  $ test -f "$native/last-good/snapshot.json"
+  $ test ! -L "$native/last-good"
+  $ if grep -q last_good saved.json; then exit 1; fi
 
 An occupied target refuses restore and keeps the original pane intact. The
 if-empty option succeeds without resolving a missing snapshot or replacing it.
@@ -56,4 +57,38 @@ The optional structure-only restore also executes directly.
   recovered
   $ tmux -L "$socket" list-panes -a -F '#{pane_dead}'
   0
+
+Login uses latest. A missing or corrupt pointer never selects an older
+workspace, even when obsolete symlinks from a previous installation exist.
+
+  $ first=$(readlink "$native/latest")
+  $ tmux -L "$socket" new-session -d -s recent -c /tmp /bin/sh
+  $ tmux -L "$socket" kill-session -t recovered
+  $ ../../bin/headless.exe snapshot --socket "$socket" --native-directory "$native" --quiet
+  $ ln -s "$first" "$native/last-good"
+  $ tmux -L "$socket" kill-session -t recent
+  $ ../../bin/headless.exe restore --if-empty --socket "$socket" --native-directory "$native" --quiet
+  $ tmux -L "$socket" list-sessions -F '#{session_name}'
+  recent
+  $ tmux -L "$socket" kill-session -t recent
+  $ if ../../bin/headless.exe restore last-good --socket "$socket" --native-directory "$native" > out 2>&1; then exit 1; fi
+  $ mv "$native/latest" "$native/hold"
+  $ if ../../bin/headless.exe restore --if-empty --socket "$socket" --native-directory "$native" > out 2>&1; then exit 1; fi
+  $ grep -q 'snapshot pointer is unavailable' out
+  $ mv "$native/hold" "$native/latest"
+  $ echo broken > "$native/latest/SHA256SUM"
+  $ if ../../bin/headless.exe restore --if-empty --socket "$socket" --native-directory "$native" > out 2>&1; then exit 1; fi
+  $ grep -q 'hash mismatch' out
+  $ test -z "$(tmux -L "$socket" list-sessions)"
+  $ tmux -L "$socket" new-session -d -s recovered -c /tmp /bin/sh
+
+Parked sessions still run. A layout change automatically includes them again.
+
+  $ tmux -L "$socket" new-session -d -s parked -c /tmp /bin/sh
+  $ tmux -L "$socket" set-option -t parked -F @tmux-recovery-parked '#{session_activity}.#{session_windows}'
+  $ ../../bin/headless.exe snapshot --socket "$socket" --native-directory "$native" --quiet
+  $ if grep -q parked "$native/latest/snapshot.json"; then exit 1; fi
+  $ tmux -L "$socket" new-window -d -t parked -c /tmp /bin/sh
+  $ ../../bin/headless.exe snapshot --socket "$socket" --native-directory "$native" --quiet
+  $ grep -q parked "$native/latest/snapshot.json"
   $ tmux -L "$socket" kill-server

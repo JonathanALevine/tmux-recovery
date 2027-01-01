@@ -60,18 +60,44 @@ let default_config () =
        @ path_candidates)
 ;;
 
+let transient_database_error error =
+  let message = Error.to_string_hum error in
+  List.exists [ "CANTOPEN"; "BUSY"; "LOCKED"; "IOERR" ] ~f:(fun code ->
+    String.is_substring message ~substring:code)
+;;
+
 let with_readonly_database path f =
   match Sys_unix.file_exists path with
   | `No -> Or_error.error_s [%message "Codex database is unavailable" path]
   | `Unknown -> Or_error.error_s [%message "could not inspect Codex database" path]
   | `Yes ->
-    Or_error.try_with (fun () ->
-      let database = Sqlite3.db_open ~mode:`READONLY path in
-      Sqlite3.busy_timeout database 1000;
-      Exn.protect
-        ~f:(fun () -> f database)
-        ~finally:(fun () -> ignore (Sqlite3.db_close database : bool)))
-    |> Or_error.join
+    let read () =
+      Or_error.try_with (fun () ->
+        (* An idle WAL database may have no -wal/-shm files. Apple's SQLite can open it
+           READONLY but then fail its first SELECT with CANTOPEN. Allow SQLite to manage
+           those sidecars without creating a missing database, and prohibit SQL writes
+           before issuing any provider query. *)
+        let database = Sqlite3.db_open ~mode:`NO_CREATE path in
+        Exn.protect
+          ~f:(fun () ->
+            Sqlite3.busy_timeout database 1000;
+            Sqlite3.exec database "PRAGMA query_only=ON" |> Sqlite3.Rc.check;
+            f database)
+          ~finally:(fun () -> ignore (Sqlite3.db_close database : bool)))
+      |> Or_error.join
+    in
+    let rec retry = function
+      | [] -> read ()
+      | delay :: remaining ->
+        (match read () with
+         | Error error when transient_database_error error ->
+           ignore (Core_unix.nanosleep delay : float);
+           retry remaining
+         | result -> result)
+    in
+    retry [ 0.02; 0.05; 0.1; 0.25 ]
+    |> Result.map_error ~f:(fun error ->
+      Error.tag error ~tag:("Codex database read failed: " ^ path))
 ;;
 
 let sql_text value = "'" ^ String.substr_replace_all value ~pattern:"'" ~with_:"''" ^ "'"
@@ -79,11 +105,20 @@ let sql_text value = "'" ^ String.substr_replace_all value ~pattern:"'" ~with_:"
 let query_one database sql row =
   Or_error.try_with (fun () ->
     let result = ref None in
-    Sqlite3.exec_not_null_no_headers
-      database
-      ~cb:(fun columns -> if Option.is_none !result then result := Some (row columns))
-      sql
-    |> Sqlite3.Rc.check;
+    let code =
+      Sqlite3.exec_not_null_no_headers
+        database
+        ~cb:(fun columns -> if Option.is_none !result then result := Some (row columns))
+        sql
+    in
+    if not (Sqlite3.Rc.is_success code)
+    then
+      raise_s
+        [%message
+          "Codex SQLite query failed"
+            ~code:(Sqlite3.Rc.to_string code)
+            ~extended_code:(Sqlite3.extended_errcode_int database : int)
+            ~detail:(Sqlite3.errmsg database)];
     !result)
 ;;
 
@@ -455,32 +490,29 @@ let executable config =
 let validate config resume =
   In_thread.run (fun () ->
     let open Or_error.Let_syntax in
-    let%bind executable = executable config in
     let%bind current =
       with_readonly_database config.state_database (fun database ->
         state_by_thread database resume.Recovery.Codex_resume.thread_id)
     in
-    let%bind current =
-      Or_error.of_option
-        current
-        ~error:
-          (Error.create_s
-             [%message "Codex thread is no longer available" (resume.thread_id : string)])
-    in
-    let cwd =
-      match Sys_unix.is_directory resume.cwd with
-      | `Yes -> resume.cwd
-      | `No | `Unknown -> current.cwd
-    in
-    let%map () =
-      match Sys_unix.is_directory cwd with
-      | `Yes -> Ok ()
-      | `No | `Unknown ->
-        Or_error.error_s [%message "Codex working directory is unavailable" cwd]
-    in
-    { executable
-    ; cwd
-    ; thread_id = resume.thread_id
-    ; bypass_approvals = resume.bypass_approvals
-    })
+    match current with
+    | None -> Ok None
+    | Some current ->
+      let%bind executable = executable config in
+      let cwd =
+        match Sys_unix.is_directory resume.cwd with
+        | `Yes -> resume.cwd
+        | `No | `Unknown -> current.cwd
+      in
+      let%map () =
+        match Sys_unix.is_directory cwd with
+        | `Yes -> Ok ()
+        | `No | `Unknown ->
+          Or_error.error_s [%message "Codex working directory is unavailable" cwd]
+      in
+      Some
+        { executable
+        ; cwd
+        ; thread_id = resume.thread_id
+        ; bypass_approvals = resume.bypass_approvals
+        })
 ;;

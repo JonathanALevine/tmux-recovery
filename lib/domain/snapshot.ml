@@ -134,7 +134,6 @@ type summary =
   ; created_at : Time_ns.t
   ; size_bytes : int64
   ; latest : bool
-  ; last_good : bool
   ; validity : validity
   ; warnings : string list
   ; session_count : int
@@ -180,7 +179,12 @@ let storage_bytes catalog =
 ;;
 
 let newest catalog = List.hd (sort_newest_first catalog.snapshots)
-let last_good catalog = List.find catalog.snapshots ~f:(fun item -> item.last_good)
+
+let latest catalog =
+  List.find catalog.snapshots ~f:(fun item ->
+    item.latest && Id.equal_kind (Id.kind item.id) Native)
+;;
+
 let string_list_json values = `List (List.map values ~f:(fun value -> `String value))
 
 let summary_to_yojson summary =
@@ -195,7 +199,6 @@ let summary_to_yojson summary =
     ; "display_time", `String (Id.display_time summary.id)
     ; "size_bytes", `Intlit (Int64.to_string summary.size_bytes)
     ; "latest", `Bool summary.latest
-    ; "last_good", `Bool summary.last_good
     ; "validity", `String (validity_label summary.validity)
     ; "validity_errors", string_list_json validity_errors
     ; "warnings", string_list_json summary.warnings
@@ -214,8 +217,8 @@ let catalog_to_yojson catalog =
     ; "total", `Int (List.length catalog.snapshots)
     ; "valid", `Int (valid_count catalog)
     ; "storage_bytes", `Intlit (Int64.to_string (storage_bytes catalog))
-    ; ( "last_good"
-      , Option.value_map (last_good catalog) ~default:`Null ~f:(fun item ->
+    ; ( "latest"
+      , Option.value_map (latest catalog) ~default:`Null ~f:(fun item ->
           `String (Id.to_string item.id)) )
     ; "snapshots", `List (List.map catalog.snapshots ~f:summary_to_yojson)
     ; "warnings", string_list_json catalog.warnings

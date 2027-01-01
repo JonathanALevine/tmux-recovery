@@ -77,7 +77,7 @@ let%test_unit "affected panes expands into individually selectable scrollable wa
   for _ = 1 to 30 do
     send handle (Arrow `Down)
   done;
-  assert (String.is_substring (rendered ()) ~substring:"will not resume.");
+  assert (String.is_substring (rendered ()) ~substring:"closes on restore.");
   let detail = rendered () in
   send handle Enter;
   [%test_eq: string] (rendered ()) detail;
@@ -143,8 +143,7 @@ let%test_unit "refresh retains surviving panes and returns recovered selections 
   send empty (ASCII 'r');
   let contents = Handle.show_into_string empty in
   assert (String.is_substring contents ~substring:"Affected panes (0)");
-  assert (
-    String.is_substring contents ~substring:"No applications require shell-only recovery.");
+  assert (String.is_substring contents ~substring:"No panes will close on restore.");
   assert (not (String.is_substring contents ~substring:"▸ Affected panes"));
   send empty Enter;
   [%test_eq: string] (Handle.show_into_string empty) contents;

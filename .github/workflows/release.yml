@@ -3,7 +3,7 @@ name: Release
 # Publishes a GitHub Release for a version. The release is gated: the version
 # must match the built executables, a full build + test must pass,
 # and the release executable must build and smoke-test, before anything is
-# published. The tested Linux x86_64 artifact and SHA256SUMS are attached.
+# published. Attach both tested Linux archives and SHA256SUMS.
 #
 # Triggered by a `v*` tag, or manually via "Run workflow" with a `version`.
 on:
@@ -21,11 +21,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Verify & publish
-    runs-on: ubuntu-latest
+  build:
+    name: Verify Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -47,7 +57,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends tmux procps lsof
+          sudo apt-get install -y --no-install-recommends tmux procps lsof python3 libsqlite3-dev
 
       - name: Set up OCaml
         uses: ocaml/setup-ocaml@v3
@@ -82,25 +92,57 @@ jobs:
             fi
           done
 
-      - name: Package the Linux x86_64 artifact
+      - name: Package the tested executables
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          version="${{ steps.version.outputs.version }}"
-          stage="tmux-recovery-v${version}-linux-x86_64"
+          test "$(uname -m)" = "$ARCH"
+          stage="tmux-recovery-v${VERSION}-linux-${ARCH}"
           mkdir -p "$stage/bin"
           install -m 0755 _build/default/bin/main.exe     "$stage/bin/tmux-recovery"
           install -m 0755 _build/default/bin/headless.exe "$stage/bin/tmux-recovery-headless"
-          tar -czf "tmux-recovery-v${version}-linux-x86_64.tar.gz" "$stage"
-          sha256sum "tmux-recovery-v${version}-linux-x86_64.tar.gz" > SHA256SUMS
-          echo "=== artifact ===" && ls -l "tmux-recovery-v${version}-linux-x86_64.tar.gz"
-          cat SHA256SUMS
+          tar -czf "$stage.tar.gz" "$stage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: tmux-recovery-v*-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish verified archives
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+
+      - name: Check both archives and extract release notes
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          sha256sum "tmux-recovery-v$VERSION-linux-"{x86_64,aarch64}.tar.gz > SHA256SUMS
+          awk -v key="[$VERSION]" '
+            /^## / { if (found) exit; found = ($2 == key); next }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "v${{ steps.version.outputs.version }}"
-          name: "tmux-recovery ${{ steps.version.outputs.version }}"
-          body_file: CHANGELOG.md
+          tag_name: "v${{ needs.build.outputs.version }}"
+          target_commitish: ${{ github.sha }}
+          name: "tmux-recovery ${{ needs.build.outputs.version }}"
+          body_path: release-notes.md
           files: |
-            tmux-recovery-v${{ steps.version.outputs.version }}-linux-x86_64.tar.gz
+            tmux-recovery-v${{ needs.build.outputs.version }}-linux-*.tar.gz
             SHA256SUMS
+          fail_on_unmatched_files: true
           overwrite_files: true

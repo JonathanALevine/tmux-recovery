@@ -213,6 +213,92 @@ let with_codex_fixture f =
 
 let with_codex_databases f = with_codex_fixture (fun config _ -> f config)
 
+let%test_unit "Codex reads an idle WAL database after its journal files are removed" =
+  with_codex_fixture (fun config root ->
+    let path = Filename.concat root "state_5.sqlite" in
+    let database = Sqlite3.db_open path in
+    sqlite_exec database "PRAGMA journal_mode=WAL";
+    assert (Sqlite3.db_close database);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-wal")) `No);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-shm")) `No);
+    let resume =
+      Codex.lookup_for_processes
+        config
+        ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+        ~pids:[]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.cwd "/tmp/project")
+;;
+
+let%test_unit "Codex process logs can be read from an idle WAL database" =
+  with_codex_fixture (fun config root ->
+    let path = Filename.concat root "logs_2.sqlite" in
+    let database = Sqlite3.db_open path in
+    sqlite_exec database "PRAGMA journal_mode=WAL";
+    assert (Sqlite3.db_close database);
+    assert (Poly.equal (Sys_unix.file_exists (path ^ "-wal")) `No);
+    let resume =
+      Codex.lookup_for_processes
+        ~allow_cwd_fallback:false
+        config
+        ~pids:[ 4242 ]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.thread_id "019f8c7e-0000-7000-8000-000000000001")
+;;
+
+let%test_unit "Codex reads current committed data that is still in the WAL" =
+  with_codex_fixture (fun config root ->
+    let database = Sqlite3.db_open (Filename.concat root "state_5.sqlite") in
+    Exn.protect
+      ~finally:(fun () -> assert (Sqlite3.db_close database))
+      ~f:(fun () ->
+        sqlite_exec database "PRAGMA journal_mode=WAL";
+        sqlite_exec database "PRAGMA wal_autocheckpoint=0";
+        sqlite_exec
+          database
+          "UPDATE threads SET cwd = '/tmp/current-wal' WHERE id = \
+           '019f8c7e-0000-7000-8000-000000000001'";
+        let resume =
+          Codex.lookup_for_processes
+            config
+            ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+            ~pids:[]
+            ~fallback_cwd:"/tmp/project"
+          |> Or_error.ok_exn
+          |> Option.value_exn
+        in
+        [%test_eq: string] resume.cwd "/tmp/current-wal"))
+;;
+
+let%test_unit "Codex database connections prohibit SQL writes" =
+  with_codex_fixture (fun config root ->
+    let database = Sqlite3.db_open (Filename.concat root "state_5.sqlite") in
+    sqlite_exec database "ALTER TABLE threads RENAME TO saved_threads";
+    (* Expose the reader connection's write guard through an ordinary provider query. *)
+    sqlite_exec
+      database
+      "CREATE VIEW threads AS SELECT id, CASE (SELECT query_only FROM pragma_query_only) \
+       WHEN 1 THEN '/tmp/query-only' ELSE '/tmp/writable' END AS cwd, updated_at, \
+       updated_at_ms, approval_mode, sandbox_policy, archived, source FROM saved_threads";
+    assert (Sqlite3.db_close database);
+    let resume =
+      Codex.lookup_for_processes
+        config
+        ~explicit_thread_id:"019f8c7e-0000-7000-8000-000000000001"
+        ~pids:[]
+        ~fallback_cwd:"/tmp/project"
+      |> Or_error.ok_exn
+      |> Option.value_exn
+    in
+    [%test_eq: string] resume.cwd "/tmp/query-only")
+;;
+
 let%test_unit "Codex provider lookup prefers the exact process thread" =
   with_codex_databases (fun config ->
     let resume =
@@ -285,7 +371,7 @@ let%test_unit "cwd fallback can be disabled when same-cwd Codex panes are ambigu
     assert (Option.is_none resume))
 ;;
 
-let%test_unit "an exited Codex window does not block new last-good snapshots" =
+let%test_unit "an exited Codex window does not count as a live Codex process" =
   with_codex_databases (fun config ->
     let session : Workspace.Session.t = { id = "$1"; name = "work"; attached = false }
     and window : Workspace.Window.t = { id = "@1"; name = "codex"; layout = "" }
@@ -429,7 +515,6 @@ let%test_unit "native bundles commit atomically and reject hash corruption" =
         |> Or_error.ok_exn
       in
       assert summary.latest;
-      assert summary.last_good;
       let id_string = Snapshot.Id.to_string id in
       [%test_eq: string]
         (Core_unix.readlink (Filename.concat config.directory "latest"))
@@ -447,7 +532,7 @@ let%test_unit "native bundles commit atomically and reject hash corruption" =
       assert (Result.is_error loaded))
 ;;
 
-let%test_unit "an unresolved Codex snapshot cannot replace a valid last-good" =
+let%test_unit "unresolved panes still advance latest and obsolete links are retired" =
   let root = Core_unix.mkdtemp "/tmp/tmux-recovery-store-XXXXXX" in
   Exn.protect
     ~finally:(fun () -> remove_tree root)
@@ -469,17 +554,36 @@ let%test_unit "an unresolved Codex snapshot cannot replace a valid last-good" =
         in
         id, summary
       in
-      let good_id, good = save "11111111" 1. String.Set.empty in
-      let degraded_id, degraded = save "22222222" 2. (String.Set.singleton "%1") in
-      assert good.last_good;
-      assert degraded.latest;
-      assert (not degraded.last_good);
+      let first_id, first = save "11111111" 1. String.Set.empty in
+      assert first.latest;
+      let pointer name = Filename.concat config.directory name in
+      List.iter [ "last-good"; "last-restored" ] ~f:(fun name ->
+        Core_unix.symlink
+          ~target:(Snapshot.Id.to_string first_id)
+          ~link_name:(pointer name));
+      let next_id, next = save "22222222" 2. (String.Set.singleton "%1") in
+      assert next.latest;
+      assert (not (List.is_empty next.warnings));
       [%test_eq: string]
-        (Core_unix.readlink (Filename.concat config.directory "latest"))
-        (Snapshot.Id.to_string degraded_id);
-      [%test_eq: string]
-        (Core_unix.readlink (Filename.concat config.directory "last-good"))
-        (Snapshot.Id.to_string good_id))
+        (Core_unix.readlink (pointer "latest"))
+        (Snapshot.Id.to_string next_id);
+      List.iter [ "last-good"; "last-restored" ] ~f:(fun name ->
+        assert (Poly.equal (Sys_unix.is_symlink (pointer name)) `No);
+        assert (
+          Result.is_error
+            (Thread_safe.block_on_async_exn (fun () ->
+               Native_snapshot.resolve config name))));
+      Thread_safe.block_on_async_exn (fun () -> Native_snapshot.load config first_id)
+      |> Or_error.ok_exn
+      |> ignore;
+      let pruned =
+        Thread_safe.block_on_async_exn (fun () ->
+          Native_snapshot.prune
+            { config with maximum_snapshots = 1 }
+            ~now:(Time_ns.now ()))
+        |> Or_error.ok_exn
+      in
+      [%test_eq: Snapshot.Id.t list] (List.map pruned ~f:(fun s -> s.id)) [ first_id ])
 ;;
 
 let%test_unit "stable runtime sync retains a rollback pointer" =
@@ -524,7 +628,7 @@ let%test_unit "systemd telemetry is normalized for the service page" =
 
 let%test_unit "retention keeps a rolling maximum of ten native snapshots" =
   let day value = Time_ns.add Time_ns.epoch (Time_ns.Span.of_day (Float.of_int value)) in
-  let summary position created_at ~last_good : Snapshot.summary =
+  let summary position created_at : Snapshot.summary =
     let id =
       Snapshot.Id.create_native ~created_at ~nonce:(sprintf "%08x" position)
       |> Or_error.ok_exn
@@ -533,7 +637,6 @@ let%test_unit "retention keeps a rolling maximum of ten native snapshots" =
     ; created_at
     ; size_bytes = 1L
     ; latest = position = 0
-    ; last_good
     ; validity = Valid
     ; warnings = []
     ; session_count = 1
@@ -544,8 +647,7 @@ let%test_unit "retention keeps a rolling maximum of ten native snapshots" =
     }
   in
   let snapshots =
-    List.init 12 ~f:(fun position ->
-      summary position (day (99 - position)) ~last_good:(position = 0))
+    List.init 12 ~f:(fun position -> summary position (day (99 - position)))
   in
   let config : Native_snapshot.config =
     { directory = "/fixtures/snapshots"
@@ -655,7 +757,7 @@ let%test_unit "empty and missing snapshot catalogs are explicit states" =
   [%test_eq: int] (Snapshot.valid_count catalog) 0
 ;;
 
-let%test_unit "an invalid latest snapshot does not replace last-good" =
+let%test_unit "a corrupt legacy latest does not select an older snapshot" =
   let older_id = snapshot_id "tmux_resurrect_20260720T210000.txt" in
   let newer_id = snapshot_id "tmux_resurrect_20260720T220000.txt" in
   let older =
@@ -684,12 +786,10 @@ let%test_unit "an invalid latest snapshot does not replace last-good" =
       [ older; newer ]
   in
   let latest = List.hd_exn catalog.snapshots in
-  let last_good = Snapshot.last_good catalog |> Option.value_exn in
   assert latest.latest;
   assert (not (Snapshot.is_valid latest));
-  [%test_eq: string]
-    (Snapshot.Id.to_string last_good.id)
-    "tmux_resurrect_20260720T210000.txt"
+  assert (not (List.last_exn catalog.snapshots).latest);
+  assert (Option.is_none (Snapshot.latest catalog))
 ;;
 
 let plist ~label ~program ~extra =
@@ -1212,7 +1312,27 @@ let%test_unit "database failures remain observable instead of appearing threadle
         [ "p20"; lock root first ]
     in
     assert (Map.is_empty result.resumes);
-    assert (not (List.is_empty result.observation_errors)))
+    assert (not (List.is_empty result.observation_errors));
+    assert (Poly.equal (Sys_unix.file_exists (Filename.concat root "state_5.sqlite")) `No))
+;;
+
+let%test_unit "database query failures retain SQLite's detailed diagnosis" =
+  with_codex_fixture (fun config root ->
+    Out_channel.write_all
+      (Filename.concat root "state_5.sqlite")
+      ~data:"not a SQLite database";
+    let result =
+      capture
+        config
+        (workspace ())
+        [ "10 1 zsh"; "20 10 codex" ]
+        [ "p20"; lock root first ]
+    in
+    assert (Map.is_empty result.resumes);
+    let error = List.hd_exn result.observation_errors |> Error.to_string_hum in
+    assert (String.is_substring error ~substring:"NOTADB");
+    assert (String.is_substring error ~substring:"extended_code 26");
+    assert (String.is_substring error ~substring:"file is not a database"))
 ;;
 
 let%test_unit "capture never guesses a latest conversation from its directory" =

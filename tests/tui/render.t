@@ -248,8 +248,8 @@
   │▾ Sessions  [online]                        ┃tmux: PASS · server running                            │
   │  ▸ development  [attached]                 ┃Workspace: PASS · 1 session(s) · 1 window(s) · 1       │
   │▾ Status  [attention]                       ┃pane(s)                                                │
-  │    Recovery                                ┃Applications: WARN · 1 shell fallback(s) · see Affected│
-  │  ▸ Affected panes  [1]                     ┃panes                                                  │
+  │    Recovery                                ┃Applications: WARN · 1 pane(s) close on restore        │
+  │  ▸ Affected panes  [1]                     ┃                                                       │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │
   │    Autonomous cleanup                      ┃                                                       │
@@ -274,7 +274,7 @@
   │  ▸ development  [attached]                 ┃development:0.0 · %1                                   │
   │▾ Status  [attention]                       ┃Application: codex                                     │
   │    Recovery                                ┃Cause: Codex has no durable thread ID.                 │
-  │  ▸ Affected panes  [1]                     ┃Recovery: shell only; the application will not resume. │
+  │  ▸ Affected panes  [1]                     ┃Recovery: this pane closes on restore.                 │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │
   │    Autonomous cleanup                      ┃                                                       │
@@ -295,9 +295,9 @@
   │NAVIGATION                                  ┃DETAIL                                                 │
   │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│
   │  Overview                                  ┃Snapshots                                              │
-  │▾ Sessions  [online]                        ┃Readiness: PASS · valid native recovery point available│
+  │▾ Sessions  [online]                        ┃Readiness: PASS · latest native snapshot is valid      │
   │  ▸ development  [attached]                 ┃Native history: 1 saved · rolling limit 10             │
-  │▾ Status  [attention]                       ┃Last good: 2026-07-21 01:32:39.000000000Z              │
+  │▾ Status  [attention]                       ┃Latest: 2026-07-21 01:32:39.000000000Z                 │
   │    Recovery                                ┃Native storage: 8.0 KiB                                │
   │  ▸ Affected panes  [1]                     ┃                                                       │
   │    Snapshots                               ┃                                                       │
@@ -399,7 +399,7 @@
   │  ▸ development  [attached]                 ┃development:0.0 · %1                                   │
   │▾ Status  [attention]                       ┃Application: codex                                     │
   │    Recovery                                ┃Cause: Codex has no durable thread ID.                 │
-  │  ▸ Affected panes  [1]                     ┃Recovery: shell only; the application will not resume. │
+  │  ▸ Affected panes  [1]                     ┃Recovery: this pane closes on restore.                 │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │
   │    Autonomous cleanup                      ┃                                                       │
@@ -424,7 +424,7 @@
   │  ▸ development  [attached]                 ┃development:0.0 · %1                                   │
   │▾ Status  [attention]                       ┃Application: codex                                     │
   │    Recovery                                ┃Cause: Codex has no durable thread ID.                 │
-  │  ▾ Affected panes  [1]                     ┃Recovery: shell only; the application will not resume. │
+  │  ▾ Affected panes  [1]                     ┃Recovery: this pane closes on restore.                 │
   │      development:0.0 · codex  [%1]         ┃                                                       │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │
@@ -449,7 +449,7 @@
   │  ▸ development  [attached]                 ┃Application: codex                                     │
   │▾ Status  [attention]                       ┃                                                       │
   │    Recovery                                ┃Cause: Codex has no durable thread ID.                 │
-  │  ▾ Affected panes  [1]                     ┃Recovery: shell only; the application will not resume. │
+  │  ▾ Affected panes  [1]                     ┃Recovery: this pane closes on restore.                 │
   │      development:0.0 · codex  [%1]         ┃                                                       │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │
@@ -478,8 +478,8 @@
   │Application: codex                      │
   │                                        │
   │Cause: Codex has no durable thread ID.  │
-  │Recovery: shell only; the application   │
-  │will not resume.                        │
+  │Recovery: this pane closes on restore.  │
+  │                                        │
   │ Tab detail     · ↑/↓ move · Enter expan│
   └────────────────────────────────────────┘
   --- FOCUSED AFFECTED PANES DETAILS ---
@@ -491,17 +491,17 @@
   │  ▸ development  [attached]                 ┃development:0.0 · %1                                   │
   │▾ Status  [attention]                       ┃Application: codex                                     │
   │    Recovery                                ┃Cause: Cannot resume application in pane %1.           │
-  │  ▸ Affected panes  [30]                    ┃Recovery: shell only; the application will not resume. │
+  │  ▸ Affected panes  [30]                    ┃Recovery: this pane closes on restore.                 │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃development:0.1 · %2                                   │
   │    Autonomous cleanup                      ┃Application: codex                                     │
   │    Recovery safety                         ┃Cause: Cannot resume application in pane %2.           │
-  │                                            ┃Recovery: shell only; the application will not resume. │
+  │                                            ┃Recovery: this pane closes on restore.                 │
   │                                            ┃                                                       │
   │                                            ┃development:0.2 · %3                                   │
   │                                            ┃Application: codex                                     │
   │                                            ┃Cause: Cannot resume application in pane %3.           │
-  │                                            ┃Recovery: shell only; the application will not resume. │
+  │                                            ┃Recovery: this pane closes on restore.                 │
   │                                            ┃                                                       │
   │                                            ┃development:0.3 · %4                                   │
   │                                            ┃Application: codex                                     │
@@ -514,22 +514,22 @@
   │  Overview                                  ┃development:0.26 · %27                                 │
   │▾ Sessions  [online]                        ┃Application: codex                                     │
   │  ▸ development  [attached]                 ┃Cause: Cannot resume application in pane %27.          │
-  │▾ Status  [attention]                       ┃Recovery: shell only; the application will not resume. │
+  │▾ Status  [attention]                       ┃Recovery: this pane closes on restore.                 │
   │    Recovery                                ┃                                                       │
   │  ▸ Affected panes  [30]                    ┃development:0.27 · %28                                 │
   │    Snapshots                               ┃Application: codex                                     │
   │    Automation                              ┃Cause: Cannot resume application in pane %28.          │
-  │    Autonomous cleanup                      ┃Recovery: shell only; the application will not resume. │
+  │    Autonomous cleanup                      ┃Recovery: this pane closes on restore.                 │
   │    Recovery safety                         ┃                                                       │
   │                                            ┃development:0.28 · %29                                 │
   │                                            ┃Application: codex                                     │
   │                                            ┃Cause: Cannot resume application in pane %29.          │
-  │                                            ┃Recovery: shell only; the application will not resume. │
+  │                                            ┃Recovery: this pane closes on restore.                 │
   │                                            ┃                                                       │
   │                                            ┃development:0.29 · %30                                 │
   │                                            ┃Application: codex                                     │
   │                                            ┃Cause: Cannot resume application in pane %30.          │
-  │                                            ┃Recovery: shell only; the application will not resume. │
+  │                                            ┃Recovery: this pane closes on restore.                 │
   │ Tab navigation · ↑/↓ move · Enter expand/collapse · r refresh · q quit                             │
   └────────────────────────────────────────────────────────────────────────────────────────────────────┘
   --- NARROW AFFECTED PANES ---
@@ -538,7 +538,7 @@
   │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│
   │  ▸ Affected panes  [30]                │
   │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│
-  │DETAIL · 1–7/211                        │
+  │DETAIL · 1–7/181                        │
   │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│
   │Affected panes (30)                     │
   │                                        │
@@ -546,7 +546,7 @@
   │Application: codex                      │
   │Cause: Cannot resume application in pane│
   │%1.                                     │
-  │Recovery: shell only; the application   │
+  │Recovery: this pane closes on restore.  │
   │ Tab navigation · ↑/↓ move · Enter expan│
   └────────────────────────────────────────┘
   --- EMPTY STATUS ---
@@ -579,10 +579,10 @@
   │NAVIGATION                                  ┃DETAIL                                                 │
   │━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┃━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│
   │  Overview                                  ┃Snapshots                                              │
-  │▾ Sessions  [online]                        ┃Readiness: WARN · no valid native recovery point;      │
-  │  ▸ development  [attached]                 ┃reboot recovery is unsafe                              │
+  │▾ Sessions  [online]                        ┃Readiness: WARN · latest native snapshot missing or    │
+  │  ▸ development  [attached]                 ┃invalid                                                │
   │▾ Status  [attention]                       ┃Native history: 0 saved · rolling limit 10             │
-  │    Recovery                                ┃Last good: none                                        │
+  │    Recovery                                ┃Latest: none                                           │
   │    Affected panes  [0]                     ┃Native storage: 0 B                                    │
   │    Snapshots                               ┃                                                       │
   │    Automation                              ┃                                                       │

@@ -22,10 +22,12 @@ let plan t =
   match result with
   | Error _ as error -> return error
   | Ok workspace ->
-    let%map capture = Codex.capture t.codex workspace in
+    let%map capture = Codex.capture t.codex workspace
+    and agy_conversations = Tmux_adapter.capture_agy t.tmux workspace in
     let plan =
       Domain_recovery.plan
         ~codex_resumes:capture.resumes
+        ~agy_conversations
         ~codex_detected:capture.detected_panes
         workspace
     in

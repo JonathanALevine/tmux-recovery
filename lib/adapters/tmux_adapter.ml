@@ -1,6 +1,7 @@
 open! Core
 open Async
 module Workspace = Tmux_recovery_domain.Workspace
+module Recovery = Tmux_recovery_domain.Recovery
 
 (** Read-only tmux process boundary. *)
 type config =
@@ -172,13 +173,27 @@ let no_server error =
     ~f:(fun substring -> String.is_substring message ~substring)
 ;;
 
-let observe config =
+let observe ?(for_snapshot = false) config =
   let%bind version_result = Process.run ~prog:config.executable ~args:[ "-V" ] () in
   let version = Result.ok version_result |> Option.map ~f:String.strip in
+  (* Park only explicitly marked, untouched sessions from a prior restore. Attaching or
+     changing the window count makes them eligible again. *)
+  let format =
+    if for_snapshot
+    then
+      "#{?#{||:#{session_attached},#{!=:#{@tmux-recovery-parked},#{session_activity}.#{session_windows}}},"
+      ^ format
+      ^ ",}"
+    else format
+  in
   let args = socket_args config.socket_name @ [ "list-panes"; "-a"; "-F"; format ] in
   let%bind result = Process.run_lines ~prog:config.executable ~args () in
   match result with
-  | Ok rows -> return (parse_rows ~socket_name:config.socket_name ~version rows)
+  | Ok rows ->
+    let rows =
+      if for_snapshot then List.filter rows ~f:(Fn.non String.is_empty) else rows
+    in
+    return (parse_rows ~socket_name:config.socket_name ~version rows)
   | Error error when no_server error ->
     return (Ok (Workspace.empty_live ?socket:config.socket_name ?version ()))
   | Error error ->
@@ -595,6 +610,12 @@ let destroy_restored config (restored : restore_result) =
     Deferred.map (run config [ "kill-session"; "-t"; session_id ]) ~f:(fun _ -> ()))
 ;;
 
+let close_restored_pane config (restored : restore_result) ~saved_id =
+  match Map.find restored.pane_ids saved_id with
+  | None -> Deferred.Or_error.error_s [%message "missing restored pane" saved_id]
+  | Some pane_id -> run config [ "kill-pane"; "-t"; pane_id ] >>| Or_error.map ~f:ignore
+;;
+
 let safe_command_word value =
   (not (String.is_empty value))
   && String.for_all value ~f:(function
@@ -653,6 +674,82 @@ let approved_executable executable =
     |> Or_error.of_option
          ~error:
            (Error.create_s [%message "approved application is not installed" executable]))
+;;
+
+let agy_conversation_exists id =
+  Recovery.valid_conversation_id id
+  && Option.exists (Sys.getenv "HOME") ~f:(fun home ->
+    let file =
+      Filename.concat home [%string ".gemini/antigravity-cli/conversations/%{id}.db"]
+    in
+    Poly.equal (Sys_unix.is_file file) `Yes)
+;;
+
+(* Only accept an explicit, single conversation argument on an agy pane. The command text
+   itself never goes into the snapshot. *)
+let capture_agy config (workspace : Workspace.t) =
+  if not
+       (Map.exists workspace.panes ~f:(fun pane ->
+          String.equal pane.current_command "agy"))
+  then return String.Map.empty
+  else (
+    let%map rows =
+      run_lines
+        config
+        [ "list-panes"
+        ; "-a"
+        ; "-F"
+        ; "#{pane_id} #{pane_pid} \
+           #{?#{==:#{pane_current_command},agy},#{pane_start_command},}"
+        ]
+    in
+    Result.ok rows
+    |> Option.value ~default:[]
+    |> List.filter_map ~f:(fun row ->
+      match String.split row ~on:' ' with
+      | [ pane_id; pid; program; "--conversation"; id ]
+        when String.equal (Filename.basename program) "agy" && agy_conversation_exists id
+        ->
+        (match Map.find workspace.panes pane_id with
+         | Some pane
+           when String.equal pane.current_command "agy"
+                && Option.exists pane.pid ~f:(fun current ->
+                  String.equal pid (Int.to_string current)) -> Some (pane_id, id)
+         | _ -> None)
+      | _ -> None)
+    |> String.Map.of_alist_reduce ~f:(fun a _ -> a))
+;;
+
+let resume_agy config ~pane_id ~cwd ~conversation_id =
+  let open Deferred.Or_error.Let_syntax in
+  let%bind executable =
+    let home = Sys.getenv "HOME" |> Option.value ~default:"." in
+    let path = Filename.concat home ".local/bin/agy" in
+    if agy_conversation_exists conversation_id
+       && Filename.is_absolute path
+       && safe_command_word path
+       && Result.is_ok (Core_unix.access path [ `Exec ])
+       && Poly.equal (Sys_unix.is_directory cwd) `Yes
+    then return path
+    else
+      Deferred.Or_error.error_string
+        "Antigravity conversation, directory or CLI unavailable"
+  in
+  let%map _ =
+    run
+      config
+      [ "respawn-pane"
+      ; "-k"
+      ; "-t"
+      ; pane_id
+      ; "-c"
+      ; cwd
+      ; executable
+      ; "--conversation"
+      ; conversation_id
+      ]
+  in
+  ()
 ;;
 
 let restart_approved config ~pane_id ~cwd ~executable =
@@ -780,10 +877,7 @@ let resume_codex config ~pane_id ~cwd ~executable ~thread_id ~bypass_approvals =
     ]
     @ if bypass_approvals then [ "--dangerously-bypass-approvals-and-sandbox" ] else []
   in
-  let%bind _ = run config command in
-  let%bind _ =
-    run config [ "set-window-option"; "-q"; "-t"; pane_id; "automatic-rename"; "off" ]
-  in
-  let%map _ = run config [ "rename-window"; "-t"; pane_id; "codex" ] in
+  (* The window was created with its saved name, which may be project-specific. *)
+  let%map _ = run config command in
   ()
 ;;

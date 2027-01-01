@@ -250,7 +250,7 @@ let run_all () =
         (* A native snapshot of the isolated server was taken before the close. *)
         let%bind () = check_snapshot dir in
         (* A failed process observation must not replace the saved snapshot. *)
-        let pointer = Filename.concat dir "snapshots/last-good" in
+        let pointer = Filename.concat dir "snapshots/latest" in
         let before = Core_unix.readlink pointer in
         let broken_codex =
           Codex.create
@@ -277,7 +277,7 @@ let run_all () =
           if Result.is_error failed_save
              && String.equal before (Core_unix.readlink pointer)
           then Deferred.return (Ok ())
-          else Deferred.return (Or_error.error_string "failed capture changed last-good")
+          else Deferred.return (Or_error.error_string "failed capture changed latest")
         in
         (* A legacy policy can disagree with the last saved live state. Its overdue
            schedule must be discarded even if the user configures live immediately,

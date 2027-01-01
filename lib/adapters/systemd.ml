@@ -372,7 +372,7 @@ WantedBy=timers.target
       "tmux-recovery-restore.service"
       [%string
         {|[Unit]
-Description=Restore the last good tmux-recovery workspace
+Description=Restore the latest tmux-recovery workspace
 
 [Service]
 Type=oneshot

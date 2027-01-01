@@ -138,7 +138,7 @@ let without_bootstrap workspace =
 ;;
 
 let prepare_save t ~trigger =
-  let%bind observed = Tmux_adapter.observe t.tmux in
+  let%bind observed = Tmux_adapter.observe ~for_snapshot:true t.tmux in
   match observed with
   | Error _ as error -> return error
   | Ok workspace when not workspace.server.available ->
@@ -153,7 +153,8 @@ let prepare_save t ~trigger =
        (match Snapshot.Id.create_native ~created_at ~nonce:(t.nonce ()) with
         | Error _ as error -> return error
         | Ok id ->
-          let%map capture = Codex.capture t.codex workspace in
+          let%map capture = Codex.capture t.codex workspace
+          and agy_conversations = Tmux_adapter.capture_agy t.tmux workspace in
           let codex_unresolved =
             Set.diff
               capture.detected_panes
@@ -164,6 +165,7 @@ let prepare_save t ~trigger =
           else
             Domain.create
               ~codex_resumes:capture.resumes
+              ~agy_conversations
               ~codex_unresolved
               ~id
               ~created_at
@@ -227,62 +229,68 @@ let prepare_restore t id =
   Or_error.map snapshot ~f:(Domain.restore_plan ?socket_name:t.socket_name)
 ;;
 
-let restart_applications t snapshot restored decisions =
+(* Resolve Codex identities before starting applications. A blocked pane can also be a
+   shell with an unresolved Codex child in the original snapshot. *)
+let prepare_applications t snapshot ~launch_applications =
+  let plan = (Domain.restore_plan snapshot).recovery in
+  Deferred.List.fold
+    plan.decisions
+    ~init:(String.Map.empty, [])
+    ~f:(fun (resumes, close) decision ->
+      let pane = decision.Recovery.pane_id in
+      match decision.action with
+      | Blocked -> return (resumes, (pane, decision.reason) :: close)
+      | Resume when launch_applications ->
+        let resume = Map.find_exn snapshot.codex_resumes pane in
+        let%map validated = Codex.validate t.codex resume in
+        (match validated with
+         | Ok None -> resumes, (pane, "saved thread no longer available") :: close
+         | Ok (Some launch) -> Map.set resumes ~key:pane ~data:(Ok launch), close
+         | Error error -> Map.set resumes ~key:pane ~data:(Error error), close)
+      | Resume | Shell_fallback | Restart | Restart_clean -> return (resumes, close))
+  >>| fun (resumes, close) -> plan.decisions, resumes, List.rev close
+;;
+
+let restart_applications t (snapshot : Domain.t) restored decisions resumes =
   Deferred.List.fold decisions ~init:[] ~f:(fun warnings decision ->
-    match decision.Recovery.action, decision.executable with
-    | (Shell_fallback | Blocked), _ | _, None -> return warnings
-    | Resume, Some _ ->
-      (match Map.find restored.Tmux_adapter.pane_ids decision.pane_id with
-       | None ->
-         return ([%string "pane mapping missing for %{decision.pane_id}"] :: warnings)
-       | Some pane_id ->
-         (match Map.find snapshot.Domain.codex_resumes decision.pane_id with
-          | None ->
-            return
-              ([%string "Codex resume record missing for %{decision.pane_id}"] :: warnings)
-          | Some resume ->
-            let%bind validated = Codex.validate t.codex resume in
-            (match validated with
-             | Error error ->
-               return
-                 ([%string
-                    "%{decision.pane_id}: %{Error.to_string_hum error |> String.strip}"]
-                  :: warnings)
-             | Ok launch ->
-               let%map result =
-                 Tmux_adapter.resume_codex
-                   t.tmux
-                   ~pane_id
-                   ~cwd:launch.cwd
-                   ~executable:launch.executable
-                   ~thread_id:launch.thread_id
-                   ~bypass_approvals:launch.bypass_approvals
-               in
-               (match result with
-                | Ok () -> warnings
-                | Error error ->
-                  [%string
-                    "%{decision.pane_id}: %{Error.to_string_hum error |> String.strip}"]
-                  :: warnings))))
+    let saved_id = decision.Recovery.pane_id in
+    let pane_id = Map.find_exn restored.Tmux_adapter.pane_ids saved_id in
+    let warn_on_error result =
+      match result with
+      | Ok () -> warnings
+      | Error error ->
+        [%string "%{saved_id}: %{Error.to_string_hum error |> String.strip}"] :: warnings
+    in
+    match decision.action, decision.executable with
+    | Resume, _ ->
+      (match Map.find resumes saved_id with
+       | None -> return warnings
+       | Some (Error error) -> return (warn_on_error (Error error))
+       | Some (Ok (launch : Codex.launch)) ->
+         Tmux_adapter.resume_codex
+           t.tmux
+           ~pane_id
+           ~cwd:launch.cwd
+           ~executable:launch.executable
+           ~thread_id:launch.thread_id
+           ~bypass_approvals:launch.bypass_approvals
+         >>| warn_on_error)
     | (Restart | Restart_clean), Some executable ->
-      let pane = Map.find_exn snapshot.Domain.workspace.panes decision.pane_id in
-      (match Map.find restored.Tmux_adapter.pane_ids decision.pane_id with
-       | None ->
-         return ([%string "pane mapping missing for %{decision.pane_id}"] :: warnings)
-       | Some pane_id ->
-         let%map result =
-           Tmux_adapter.restart_approved t.tmux ~pane_id ~cwd:pane.cwd ~executable
-         in
-         (match result with
-          | Ok () -> warnings
-          | Error error ->
-            [%string "%{decision.pane_id}: %{Error.to_string_hum error |> String.strip}"]
-            :: warnings)))
+      let pane = Map.find_exn snapshot.workspace.panes saved_id in
+      (match Map.find snapshot.agy_conversations saved_id with
+       | Some conversation_id ->
+         Tmux_adapter.resume_agy t.tmux ~pane_id ~cwd:pane.cwd ~conversation_id
+       | None -> Tmux_adapter.restart_approved t.tmux ~pane_id ~cwd:pane.cwd ~executable)
+      >>| warn_on_error
+    | (Blocked | Shell_fallback), _ | _, None -> return warnings)
 ;;
 
 let restore_unlocked t id ~launch_applications =
   let open Deferred.Or_error.Let_syntax in
   let%bind snapshot = load_native t id in
+  let%bind decisions, resumes, close =
+    prepare_applications t snapshot ~launch_applications |> Deferred.ok
+  in
   let%bind restored = Tmux_adapter.restore_workspace t.tmux snapshot.workspace in
   let%bind observed = Tmux_adapter.observe t.tmux in
   let%bind () =
@@ -292,43 +300,37 @@ let restore_unlocked t id ~launch_applications =
       Deferred.bind (Tmux_adapter.destroy_restored t.tmux restored) ~f:(fun () ->
         Deferred.return (Error error))
   in
-  let expected_counts =
-    ( Map.length snapshot.workspace.sessions
-    , Map.length snapshot.workspace.windows
-    , Map.length snapshot.workspace.panes )
-  and observed_counts =
-    Map.length observed.sessions, Map.length observed.windows, Map.length observed.panes
+  (* Restore the original split layout first. tmux then reflows surviving panes and
+     removes empty windows and sessions, including linked windows. Only target the fresh
+     pane IDs returned by this restore. *)
+  let%bind () =
+    Deferred.Or_error.List.iter close ~how:`Sequential ~f:(fun (saved_id, _) ->
+      Tmux_adapter.close_restored_pane t.tmux restored ~saved_id)
   in
-  if not ([%equal: int * int * int] expected_counts observed_counts)
-  then
-    Deferred.Or_error.error_s
-      [%message
-        "restored workspace failed structural verification"
-          (expected_counts : int * int * int)
-          (observed_counts : int * int * int)]
-  else (
-    let decisions =
-      Recovery.plan
-        ~codex_resumes:snapshot.codex_resumes
-        ~codex_detected:snapshot.codex_unresolved
-        snapshot.workspace
-    in
-    let%bind application_warnings =
-      if not launch_applications
-      then return []
-      else restart_applications t snapshot restored decisions.decisions |> Deferred.ok
-    in
-    let session_count, window_count, pane_count = observed_counts in
-    return
-      { snapshot_id = id
-      ; session_count
-      ; window_count
-      ; pane_count
-      ; application_warnings = List.rev application_warnings
-      })
+  let%bind final =
+    if List.is_empty close then return observed else Tmux_adapter.observe t.tmux
+  in
+  let%bind application_warnings =
+    if launch_applications
+    then restart_applications t snapshot restored decisions resumes |> Deferred.ok
+    else return []
+  in
+  let closed =
+    List.map close ~f:(fun (pane, reason) ->
+      [%string "closed unresolved Codex pane %{pane}: %{reason}"])
+  in
+  return
+    { snapshot_id = id
+    ; session_count = Map.length final.sessions
+    ; window_count = Map.length final.windows
+    ; pane_count = Map.length final.panes
+    ; application_warnings = closed @ List.rev application_warnings
+    }
 ;;
 
-let restore t id ~launch_applications =
+let restore t selector ~launch_applications =
   Native_snapshot.with_operation_lock t.native ~socket_name:t.socket_name (fun () ->
+    let open Deferred.Or_error.Let_syntax in
+    let%bind id = resolve_native t selector in
     restore_unlocked t id ~launch_applications)
 ;;

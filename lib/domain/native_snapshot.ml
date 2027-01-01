@@ -35,6 +35,7 @@ type t =
   ; workspace : Workspace.t
   ; codex_resumes : Recovery.Codex_resume.t String.Map.t
   ; codex_unresolved : String.Set.t
+  ; agy_conversations : string String.Map.t
   }
 [@@deriving equal, sexp_of]
 
@@ -58,6 +59,7 @@ type restore_plan =
 let create
   ?(codex_resumes = String.Map.empty)
   ?(codex_unresolved = String.Set.empty)
+  ?(agy_conversations = String.Map.empty)
   ~id
   ~created_at
   ~trigger
@@ -82,7 +84,14 @@ let create
         Set.inter (Map.keys codex_resumes |> String.Set.of_list) codex_unresolved
         |> Set.to_list
       in
-      if not (List.is_empty missing_panes)
+      if not
+           (Map.for_alli agy_conversations ~f:(fun ~key ~data ->
+              Recovery.valid_conversation_id data
+              && (not (Set.mem codex_pane_ids key))
+              && Option.exists (Map.find workspace.panes key) ~f:(fun pane ->
+                String.equal (Filename.basename pane.current_command) "agy")))
+      then Or_error.error_string "invalid Antigravity pane or conversation ID"
+      else if not (List.is_empty missing_panes)
       then
         Or_error.error_s
           [%message
@@ -101,6 +110,7 @@ let create
           ; workspace
           ; codex_resumes
           ; codex_unresolved
+          ; agy_conversations
           })
 ;;
 
@@ -121,6 +131,7 @@ let restore_plan ?socket_name (snapshot : t) =
       Recovery.plan
         ~codex_resumes:snapshot.codex_resumes
         ~codex_detected:snapshot.codex_unresolved
+        ~agy_conversations:snapshot.agy_conversations
         snapshot.workspace
   }
 ;;
@@ -204,17 +215,16 @@ let to_yojson (snapshot : t) =
     ; ( "applications"
       , `Assoc
           [ "codex", `List codex_resumes
+          ; ( "agy"
+            , `Assoc
+                (Map.to_alist snapshot.agy_conversations
+                 |> List.map ~f:(fun (pane, id) -> pane, `String id)) )
           ; ( "codex_unresolved"
             , `List
                 (Set.to_list snapshot.codex_unresolved
                  |> List.map ~f:(fun pane_id -> `String pane_id)) )
           ] )
-    ; ( "recovery"
-      , Recovery.to_yojson
-          (Recovery.plan
-             ~codex_resumes:snapshot.codex_resumes
-             ~codex_detected:snapshot.codex_unresolved
-             snapshot.workspace) )
+    ; "recovery", Recovery.to_yojson (restore_plan snapshot).recovery
     ]
 ;;
 
@@ -328,7 +338,20 @@ let of_yojson json =
         | `Null -> String.Set.empty
         | value -> value |> to_list |> List.map ~f:to_string |> String.Set.of_list)
     in
+    let agy_conversations =
+      if schema_version = 1
+      then String.Map.empty
+      else (
+        match member "agy" (require "applications" json) with
+        | `Null -> String.Map.empty
+        | value ->
+          to_assoc value
+          |> List.map ~f:(fun (pane, id) -> pane, to_string id)
+          |> String.Map.of_alist_or_error
+          |> Or_error.ok_exn)
+    in
     create
+      ~agy_conversations
       ~codex_resumes
       ~codex_unresolved
       ~id

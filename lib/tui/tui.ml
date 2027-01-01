@@ -157,10 +157,7 @@ let native_snapshots (catalog : Snapshot.catalog) =
   List.filter catalog.snapshots ~f:(fun summary -> not summary.Snapshot.legacy)
 ;;
 
-let native_last_good catalog =
-  native_snapshots catalog
-  |> List.find ~f:(fun summary -> summary.last_good && Snapshot.is_valid summary)
-;;
+let native_latest catalog = Option.filter (Snapshot.latest catalog) ~f:Snapshot.is_valid
 
 let blocked_decisions (recovery : Recovery.plan) =
   List.filter recovery.decisions ~f:(fun decision ->
@@ -189,7 +186,7 @@ let status_badge workspace recovery snapshots services =
   let snapshots_ready =
     match snapshots with
     | Error _ -> false
-    | Ok catalog -> Option.is_some (native_last_good catalog)
+    | Ok catalog -> Option.is_some (native_latest catalog)
   and services_ready =
     match services with
     | Error _ -> false
@@ -600,7 +597,7 @@ let affected_pane_warning (decision : Recovery.decision) =
     | Some _ | None -> decision.reason
   in
   [ plain ~color:amber ("Cause: " ^ cause)
-  ; plain ~color:amber "Recovery: shell only; the application will not resume."
+  ; plain ~color:amber "Recovery: this pane closes on restore."
   ]
 ;;
 
@@ -620,7 +617,7 @@ let status_section_lines model = function
         [%string
           "PASS · %{resumes#Int} exact resume(s) · %{restarts#Int} safe restart(s) · 0 \
            blocked"]
-      else [%string "WARN · %{blocked_count#Int} shell fallback(s) · see Affected panes"]
+      else [%string "WARN · %{blocked_count#Int} pane(s) close on restore"]
     in
     [ heading "Recovery"
     ; field
@@ -641,7 +638,7 @@ let status_section_lines model = function
     [ heading [%string "Affected panes (%{List.length blocked#Int})"] ]
     @
     if List.is_empty blocked
-    then [ plain ~color:muted "No applications require shell-only recovery." ]
+    then [ plain ~color:muted "No panes will close on restore." ]
     else
       List.concat_map blocked ~f:(fun decision ->
         [ plain ""
@@ -661,7 +658,7 @@ let status_section_lines model = function
        ]
      | Ok catalog ->
        let native = native_snapshots catalog in
-       let last_good = native_last_good catalog in
+       let latest = native_latest catalog in
        let native_storage =
          List.fold native ~init:0L ~f:(fun total summary ->
            Int64.(total + summary.size_bytes))
@@ -669,15 +666,15 @@ let status_section_lines model = function
        [ heading "Snapshots"
        ; field
            "Readiness"
-           (if Option.is_some last_good
-            then "PASS · valid native recovery point available"
-            else "WARN · no valid native recovery point; reboot recovery is unsafe")
+           (if Option.is_some latest
+            then "PASS · latest native snapshot is valid"
+            else "WARN · latest native snapshot missing or invalid")
        ; field
            "Native history"
            [%string "%{List.length native#Int} saved · rolling limit 10"]
        ; field
-           "Last good"
-           (Option.value_map last_good ~default:"none" ~f:(fun summary ->
+           "Latest"
+           (Option.value_map latest ~default:"none" ~f:(fun summary ->
               Snapshot.Id.display_time summary.id))
        ; field "Native storage" (bytes native_storage)
        ]

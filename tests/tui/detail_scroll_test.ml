@@ -75,7 +75,7 @@ let%test_unit "all affected panes remain reachable in their own detail view" =
   assert (String.is_substring top ~substring:"Application: codex");
   assert (
     String.is_substring top ~substring:"Cause: Cannot resume application in pane %1.");
-  assert (String.is_substring top ~substring:"Recovery: shell only;");
+  assert (String.is_substring top ~substring:"Recovery: this pane closes on restore.");
   send handle (Arrow `Up);
   [%test_eq: string] (rendered ()) top;
   List.iter [ Event.Key.Page `Down; Page `Up; Home; End ] ~f:(fun key ->
@@ -129,8 +129,7 @@ let%test_unit "status has an explicit unaffected state and the specific Codex ca
   select_affected handle;
   let contents = Handle.show_into_string handle in
   assert (String.is_substring contents ~substring:"Affected panes (0)");
-  assert (
-    String.is_substring contents ~substring:"No applications require shell-only recovery.");
+  assert (String.is_substring contents ~substring:"No panes will close on restore.");
   let warning = Bonsai_term_test.create_handle Fixture.warning_app in
   resize warning 100 22;
   select_affected warning;
