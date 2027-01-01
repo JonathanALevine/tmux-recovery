@@ -75,8 +75,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Keep the published binaries compatible with these glibc baselines.
           - arch: x86_64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}

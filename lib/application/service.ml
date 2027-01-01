@@ -258,9 +258,7 @@ let plan t =
           ; command
               "systemctl"
               [ "--user"; "enable"; "--now"; "tmux-recovery-save.timer" ]
-          ; command
-              "systemctl"
-              [ "--user"; "enable"; "--now"; "tmux-recovery-restore.service" ]
+          ; command "systemctl" [ "--user"; "enable"; "tmux-recovery-restore.service" ]
           ; command
               "systemctl"
               [ "--user"; "enable"; "--now"; "tmux-recovery-autonomy.timer" ]

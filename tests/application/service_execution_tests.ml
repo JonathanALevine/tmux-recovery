@@ -85,3 +85,22 @@ let%test_unit "a failed service enable restores the previous definitions" =
     [%test_eq: string] (In_channel.read_all file.path) "previous definition\n";
     assert (exists (Filename.concat root "disabled")))
 ;;
+
+let%test_unit "enable schedules login restore without starting it on an empty install" =
+  with_fixture (fun root _ _ _ ->
+    let app =
+      App.create
+        ~platform:Linux
+        ~systemd_unit_directory:(Filename.concat root "units")
+        ~data_directory:(Filename.concat root "data")
+        ~state_directory:(Filename.concat root "state")
+        ()
+    in
+    let plan = run (fun () -> App.plan app) |> Or_error.ok_exn in
+    let commands = List.map plan.enable_commands ~f:(fun item -> item.arguments) in
+    assert (
+      List.mem
+        commands
+        [ "--user"; "enable"; "tmux-recovery-restore.service" ]
+        ~equal:[%equal: string list]))
+;;

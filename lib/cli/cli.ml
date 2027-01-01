@@ -12,7 +12,7 @@ module Snapshot = Tmux_recovery_domain.Snapshot
 module Workspace = Tmux_recovery_domain.Workspace
 
 let schema_version = "1"
-let version = "0.4.1"
+let version = "0.5.0"
 let build_time = Build_stamp.build_time
 
 let envelope ~command ?(warnings = []) data =
@@ -1042,6 +1042,21 @@ let autonomy_command =
     ]
 ;;
 
+let update_command =
+  Command.basic
+    ~summary:"Check for and install the latest stable release"
+    (let%map_open.Command check =
+       flag "--check" no_arg ~doc:" report availability without installing"
+     and source = flag "--source" no_arg ~doc:" build and test from the release tag" in
+     fun () ->
+       let argv =
+         [ "sh"; "-c"; Installer.script; "tmux-recovery update" ]
+         @ (if check then [ "--check" ] else [])
+         @ if source then [ "--source" ] else []
+       in
+       never_returns (Core_unix.exec ~prog:"/bin/sh" ~argv ()))
+;;
+
 let commands =
   [ "completion", completion_command
   ; "status", status_command
@@ -1052,6 +1067,7 @@ let commands =
   ; "snapshots", snapshots_command
   ; "service", service_command
   ; "autonomy", autonomy_command
+  ; "update", update_command
   ; "doctor", doctor_command
   ]
 ;;

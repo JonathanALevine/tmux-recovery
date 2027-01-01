@@ -1,0 +1,5 @@
+(rule
+ (alias runtest)
+ (deps test_update.py ../../install.sh ../../bin/headless.exe)
+ (action
+  (run python3 -I %{dep:test_update.py})))

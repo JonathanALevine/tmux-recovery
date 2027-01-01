@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+### Added
+
+- Install with `install.sh` and use `tmux-recovery update` from an existing
+  maintenance job. Check availability with `update --check`.
+- Build and test the stable release tag locally with `update --source`, or
+  install verified Linux x86-64 and ARM64 archives. The updater keeps the
+  previous runtime for rollback and leaves running tmux sessions alone.
+
+### Changed
+
+- Linux x86-64 archives now build on Ubuntu 24.04 for compatibility with
+  machines running glibc 2.39.
+- The README now covers installation and everyday commands. Detailed guides
+  live in `docs/`.
+- Enabling systemd services schedules restore for login without immediately
+  attempting to restore an empty first installation.
+
 ## [0.4.1] - 2027-01-01
 
 ### Changed
@@ -104,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server_identity`, and `digest_lines` to support eligibility rechecks.
 - Service management recognizes the autonomy timer as a managed unit.
 
-[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.3.0...v0.4.1
 [0.3.0]: https://github.com/JonathanALevine/tmux-recovery/releases/tag/v0.3.0

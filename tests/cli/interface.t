@@ -21,6 +21,7 @@ Neither removed subcommand is accepted, including by the full TUI executable.
   snapshots
   status
   tree
+  update
   version
 
 The implicit TUI also accepts and completes its named-socket option.
