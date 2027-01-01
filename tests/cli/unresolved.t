@@ -21,7 +21,8 @@ process detector without starting a client or opening the user's databases.
   $ tm set-option -g default-shell /bin/sh
   $ save
   $ before=$(readlink native/latest)
-  $ tm rename-session -t previous current
+  $ tm new-session -d -s current -c /tmp /bin/sh
+  $ tm kill-session -t previous
   $ tm rename-window -t current:0 mixed
   $ survivor=$(tm display-message -pt current:0 '#{pane_pid}')
   $ tm split-window -h -t current:0 -c /tmp "$PWD/codex"

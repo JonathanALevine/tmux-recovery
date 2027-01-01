@@ -62,7 +62,8 @@ Login uses latest. A missing or corrupt pointer never selects an older
 workspace, even when obsolete symlinks from a previous installation exist.
 
   $ first=$(readlink "$native/latest")
-  $ tmux -L "$socket" rename-session -t recovered recent
+  $ tmux -L "$socket" new-session -d -s recent -c /tmp /bin/sh
+  $ tmux -L "$socket" kill-session -t recovered
   $ ../../bin/headless.exe snapshot --socket "$socket" --native-directory "$native" --quiet
   $ ln -s "$first" "$native/last-good"
   $ tmux -L "$socket" kill-session -t recent
