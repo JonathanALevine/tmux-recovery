@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Changed
 
 - Action commands execute directly. Remove `--dry-run`, `--approve`, and prune's
@@ -35,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Login and plain restore use only `latest`. Missing or corrupt snapshots
+  report an error. Obsolete recovery links are retired on the next save.
+- Close unresolved Codex panes during restore and report the surviving
+  session, window and pane counts.
+- Keep custom window names on Codex resume and restore Antigravity panes
+  that have an explicit, locally available conversation ID.
 - Read idle Codex WAL databases even when SQLite has removed their journal
   sidecars. Allow journal management while enforcing query-only access and never
   creating a missing database; this prevents repeated `CANTOPEN` failures from
@@ -49,9 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Recover current interactive Codex conversations from their writer locks, keep
   moved working directories, reject child-agent references, and avoid guessing
   conversations from directory recency. Exited Codex-named shells no longer
-  prevent good snapshots from advancing.
+  prevent the latest snapshot from advancing.
 - Preserve process, writer-lock, and database failures as observation errors.
-  Failed observations cannot replace a good snapshot or advance cleanup; pending
+  Failed observations cannot replace the latest snapshot or advance cleanup. Pending
   cleanup is cancelled and must accumulate persistence and grace again.
 - Autonomous cleanup requires every pane in the target window to be positively
   exited according to tmux and unrecoverable. Live and recoverable sibling panes
@@ -92,5 +100,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server_identity`, and `digest_lines` to support eligibility rechecks.
 - Service management recognizes the autonomy timer as a managed unit.
 
-[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JonathanALevine/tmux-recovery/releases/tag/v0.3.0
