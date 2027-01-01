@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.0] - 2027-01-01
+## [0.4.1] - 2027-01-01
 
 ### Changed
 
@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Login and plain restore use only `latest`. Missing or corrupt snapshots
   report an error. Obsolete recovery links are retired on the next save.
+- Match explicit Codex clients using a shared app server. Ambiguous writer
+  locks leave the affected pane unresolved and allow the snapshot to advance.
+- Limit writer-lock scans to the current workspace and retry a failed scan
+  once with a fresh process list.
 - Close unresolved Codex panes during restore and report the surviving
   session, window and pane counts.
 - Keep custom window names on Codex resume and restore Antigravity panes
@@ -100,6 +104,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server_identity`, and `digest_lines` to support eligibility rechecks.
 - Service management recognizes the autonomy timer as a managed unit.
 
-[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.3.0...v0.4.0
+[Unreleased]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/JonathanALevine/tmux-recovery/compare/v0.3.0...v0.4.1
 [0.3.0]: https://github.com/JonathanALevine/tmux-recovery/releases/tag/v0.3.0

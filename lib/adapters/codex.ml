@@ -237,7 +237,7 @@ let subagent_source source =
   | _ -> false
 ;;
 
-let lookup_for_writer_locks config thread_ids =
+let lookup_for_writer_locks config thread_ids ~shared_client =
   with_readonly_database config.state_database (fun database ->
     let open Or_error.Let_syntax in
     let%bind candidates =
@@ -262,7 +262,12 @@ let lookup_for_writer_locks config thread_ids =
     match candidates with
     | [] -> Ok None
     | [ thread_id ] -> state_by_thread database thread_id
-    | _ -> Or_error.error_string "Codex process holds ambiguous conversation writer locks")
+    | _ ->
+      (* Multiple locks are a successful observation, even when they cannot identify this
+         pane. Do not let one ambiguous pane stop the save. *)
+      (match shared_client candidates with
+       | None -> Ok None
+       | Some id -> state_by_thread database id))
 ;;
 
 type process =
@@ -306,7 +311,7 @@ let explicit_resume_thread_id command =
       |> Result.is_ok)
 ;;
 
-let descendant_pids processes root =
+let pane_processes processes =
   let children =
     List.fold processes ~init:Int.Map.empty ~f:(fun children process ->
       Map.add_multi children ~key:process.parent ~data:process)
@@ -321,7 +326,14 @@ let descendant_pids processes root =
         let descendants, visited = walk (depth + 1) child.pid visited in
         ((depth + 1, child) :: descendants) @ found, visited))
   in
-  walk 0 root Int.Set.empty |> fst
+  let by_pid =
+    List.fold processes ~init:Int.Map.empty ~f:(fun map process ->
+      Map.set map ~key:process.pid ~data:process)
+  in
+  fun (pane : Workspace.Pane.t) ->
+    Option.value_map pane.pid ~default:[] ~f:(fun pid ->
+      let root = Map.find by_pid pid |> Option.to_list |> List.map ~f:(fun p -> 0, p) in
+      root @ fst (walk 0 pid Int.Set.empty))
 ;;
 
 (* Writer locks identify the conversations actually open now, including after /resume.
@@ -383,18 +395,11 @@ let capture_from_observations config workspace ~processes ~open_files =
       ~codex_home:config.codex_home
       (Result.ok open_files |> Option.value ~default:[])
   in
+  let related = pane_processes processes in
   let detected_panes =
     Map.data workspace.Workspace.panes
     |> List.filter_map ~f:(fun pane ->
-      let related_processes =
-        Option.value_map pane.pid ~default:[] ~f:(fun pane_pid ->
-          let root =
-            List.find processes ~f:(fun process -> process.pid = pane_pid)
-            |> Option.to_list
-            |> List.map ~f:(fun process -> 0, process)
-          in
-          root @ descendant_pids processes pane_pid)
-      in
+      let related_processes = related pane in
       let detected =
         String.equal
           (pane.current_command |> Filename.basename |> String.lowercase)
@@ -408,22 +413,51 @@ let capture_from_observations config workspace ~processes ~open_files =
       in
       if not detected then None else Some (pane, related_processes))
   in
-  let resumes =
-    detected_panes
-    |> List.filter_map ~f:(fun (pane, related_processes) ->
-      let related_processes =
-        List.filter related_processes ~f:(fun (_, process) ->
-          command_is_codex process.command)
+  let clients =
+    List.map detected_panes ~f:(fun (pane, related) ->
+      let clients =
+        List.filter related ~f:(fun (_, process) -> command_is_codex process.command)
         |> List.sort ~compare:(fun (left, _) (right, _) -> Int.ascending left right)
+        |> List.map ~f:snd
       in
-      let pids = related_processes |> List.map ~f:(fun (_, process) -> process.pid) in
-      let held_locks = List.find_map pids ~f:(Map.find locks) in
+      pane, clients)
+  in
+  (* A listening app-server may hold the locks for multiple tmux clients. Only match an
+     explicit client when every candidate is accounted for by exactly one distinct
+     top-level client. Never use stale argv to break a tie between multiple locks held by
+     the interactive process itself. *)
+  let client_id clients =
+    Option.bind (List.hd clients) ~f:(fun client ->
+      explicit_resume_thread_id client.command)
+  in
+  let client_ids = List.filter_map clients ~f:(fun (_, group) -> client_id group) in
+  let shared_client group owner candidates =
+    let words = String.split owner.command ~on:' ' in
+    match List.hd group, client_id group with
+    | Some client, Some id
+      when client.pid <> owner.pid
+           && List.mem words "app-server" ~equal:String.equal
+           && List.mem words "--listen" ~equal:String.equal
+           && List.mem candidates id ~equal:String.equal
+           && List.for_all candidates ~f:(fun candidate ->
+             List.count client_ids ~f:(String.equal candidate) = 1) -> Some id
+    | _ -> None
+  in
+  let resumes =
+    clients
+    |> List.filter_map ~f:(fun (pane, group) ->
+      let held_locks =
+        List.find_map group ~f:(fun process ->
+          Option.map (Map.find locks process.pid) ~f:(fun ids -> process, ids))
+      in
       let resume =
         match held_locks with
-        | Some ids -> lookup_for_writer_locks config ids
+        | Some (owner, ids) ->
+          lookup_for_writer_locks config ids ~shared_client:(shared_client group owner)
         | None ->
+          let pids = List.map group ~f:(fun process -> process.pid) in
           let explicit_thread_id =
-            List.find_map related_processes ~f:(fun (_, process) ->
+            List.find_map group ~f:(fun process ->
               explicit_resume_thread_id process.command)
           in
           lookup_for_processes
@@ -449,19 +483,25 @@ let capture_from_observations config workspace ~processes ~open_files =
   }
 ;;
 
-let capture config workspace =
+let rec capture_once config workspace ~retry =
   let%bind processes =
     Process.run_lines
       ~prog:config.process_executable
       ~args:[ "-ww"; "-axo"; "pid=,ppid=,command=" ]
       ()
   in
+  (* Unrelated processes can exit between ps and lsof, invalidating an otherwise healthy
+     snapshot. Restrict the scan to the observed panes. *)
+  let related =
+    pane_processes (parse_processes processes |> Result.ok |> Option.value ~default:[])
+  in
   let codex_pids =
-    parse_processes processes
-    |> Result.ok
-    |> Option.value ~default:[]
-    |> List.filter ~f:(fun process -> command_is_codex process.command)
-    |> List.map ~f:(fun process -> Int.to_string process.pid)
+    Map.data workspace.Workspace.panes
+    |> List.concat_map ~f:related
+    |> List.filter_map ~f:(fun (_, process) ->
+      Option.some_if (command_is_codex process.command) process.pid)
+    |> List.dedup_and_sort ~compare:Int.compare
+    |> List.map ~f:Int.to_string
   in
   let%bind open_files =
     if List.is_empty codex_pids
@@ -475,9 +515,19 @@ let capture config workspace =
         ~args:[ "-n"; "-P"; "-w"; "-p"; String.concat codex_pids ~sep:","; "-Fpn" ]
         ()
   in
-  In_thread.run (fun () ->
-    capture_from_observations config workspace ~processes ~open_files)
+  match open_files with
+  | Error _ when retry -> capture_once config workspace ~retry:false
+  | _ ->
+    (* Failed lsof output can contain a partial list of private file names. *)
+    let open_files =
+      Result.map_error open_files ~f:(fun _ ->
+        Error.of_string "lsof could not inspect the Codex processes after retry")
+    in
+    In_thread.run (fun () ->
+      capture_from_observations config workspace ~processes ~open_files)
 ;;
+
+let capture config workspace = capture_once config workspace ~retry:true
 
 let executable config =
   List.find config.executable_candidates ~f:(fun path ->
