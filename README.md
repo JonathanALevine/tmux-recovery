@@ -17,8 +17,8 @@ directories on macOS and Linux. It can even resume your Codex conversations.
 curl -fsSL https://raw.githubusercontent.com/JonathanALevine/tmux-recovery/main/install.sh | sh
 ```
 
-Requires tmux, curl, and Python 3. On macOS, install Git and opam too.
-The first [source build](docs/building.md) takes a while.
+Requires tmux, curl, and Python 3. macOS and older Linux systems
+also need Git and opam for the [source build](docs/building.md).
 
 ## Usage
 

@@ -72,6 +72,17 @@ class UpdateTest(unittest.TestCase):
     self.assertEqual(os.readlink(self.current), "1.9.0")
     self.assertFalse((self.home/"tmux-recovery").is_symlink())
 
+  def test_linux_archive_compatibility(self):
+    flags = "flags : avx2 bmi1 bmi2 f16c fma pclmulqdq popcnt sse4_2 abm"
+    with patch("sys.platform", "linux"), patch("platform.machine", return_value="x86_64"), patch("platform.libc_ver", return_value=("glibc", "2.39")):
+      with patch.object(Path, "read_text", return_value=flags): self.assertTrue(self.app.binary_compatible())
+      for info in ("", flags.replace("bmi1", ""), flags.replace("abm", ""), flags+"\nflags : sse4_2"):
+        with patch.object(Path, "read_text", return_value=info): self.assertFalse(self.app.binary_compatible())
+      with patch("platform.libc_ver", return_value=("glibc", "2.28")), patch.object(Path, "read_text", return_value=flags):
+        self.assertFalse(self.app.binary_compatible())
+    with patch("sys.platform", "linux"), patch("platform.machine", return_value="aarch64"):
+      with patch("platform.libc_ver", return_value=("glibc", "2.35")): self.assertTrue(self.app.binary_compatible())
+
   def test_arm_download_verifies_both_digests(self):
     package = "tmux-recovery-v1.10.0-linux-aarch64"
     archive, sums = self.home/(package+".tar.gz"), self.home/"SHA256SUMS"

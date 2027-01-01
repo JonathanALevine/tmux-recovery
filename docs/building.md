@@ -1,10 +1,15 @@
 # Building from source
 
-The installer uses verified Linux binaries on x86-64 and ARM64 by default
-and builds from source on macOS. Run `tmux-recovery update --source` to
-build an available update locally. For a first install from a clone, run
-`sh install.sh --source` to install the latest release. The Linux archives target Ubuntu 24.04
-(x86-64) and Ubuntu 22.04 (ARM64). On older systems, build from source.
+The installer uses verified Linux binaries on compatible x86-64 and ARM64
+systems. On macOS or older Linux systems it builds from source. To build
+an available update locally, run `tmux-recovery update --source`. For a first
+install from a clone, run `sh install.sh --source` to install the latest release.
+
+The Linux archives target Ubuntu 24.04 (x86-64) and Ubuntu 22.04 (ARM64).
+The x86-64 build requires a recent CPU
+with AVX2, BMI1, BMI2 and related instructions. The installer checks the CPU
+and glibc before choosing an archive. If you installed v0.5.0 from source on
+an older CPU, use `tmux-recovery update --source` for the next upgrade.
 
 Source builds need Git, opam, a C toolchain, pkg-config, SQLite development
 headers, Python 3, curl, tmux, ps, and lsof. On macOS, install the Xcode

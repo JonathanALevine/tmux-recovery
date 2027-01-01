@@ -45,6 +45,21 @@ def installed() -> str|None:
   require(version == os.readlink(CURRENT), "Installed version and runtime pointer disagree")
   return version
 
+def binary_compatible() -> bool:
+  if sys.platform != "linux": return False
+  arch = platform.machine()
+  libc, version = platform.libc_ver()
+  minimum = {"x86_64":(2, 39), "aarch64":(2, 35)}
+  if arch not in minimum or libc != "glibc" or not re.fullmatch(r"\d+\.\d+(?:\.\d+)*", version): return False
+  if tuple(map(int, version.split(".")[:2])) < minimum[arch]: return False
+  if arch == "aarch64": return True
+  # OxCaml selects instruction sets when the compiler is built. Check every CPU before running the release archive.
+  try: info = Path("/proc/cpuinfo").read_text()
+  except OSError: return False
+  flags = [set(line.split(":", 1)[1].split()) for line in info.splitlines() if line.startswith("flags") and ":" in line]
+  required = {"avx2", "bmi1", "bmi2", "f16c", "fma", "pclmulqdq", "popcnt", "sse4_2"}
+  return bool(flags) and all(required <= cpu and bool(cpu & {"abm", "lzcnt"}) for cpu in flags)
+
 def download(release:dict, dest:Path):
   tag = release["tag_name"]
   arch = platform.machine()
@@ -174,7 +189,9 @@ def install(release:dict, check:bool, source:bool):
     if not switch and (local/"_opam").is_dir(): switch = str(local)
     with tempfile.TemporaryDirectory(prefix=".install-", dir=BIN) as tmp:
       work = Path(tmp)
-      if source or sys.platform == "darwin" or (switch and platform.machine() == "x86_64"): build("v"+version, work, switch)
+      if source or not binary_compatible() or (switch and platform.machine() == "x86_64"):
+        print(f"Building v{version} from source.", flush=True)
+        build("v"+version, work, switch)
       else: download(release, work)
       verify(work, version)
       ready = work/"ready"
